@@ -25,6 +25,8 @@ class CompletionPageDatabaseTest {
         var connection = dataSource.getConnection();
         connection.setAutoCommit(false);
         try {
+            // Pagination reads the global feed; isolate fixtures and restore prior rows on rollback.
+            jdbc.execute("TRUNCATE barb_relay_delivery.deliveries CASCADE");
             var at = Instant.parse("2026-01-01T00:00:00Z");
             UUID[] ids = {new UUID(0, 1), new UUID(0, 2), new UUID(0, 3)};
             for (int deliveryIndex = 0; deliveryIndex < ids.length; deliveryIndex++) {

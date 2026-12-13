@@ -107,12 +107,14 @@ jobs:
           python3 scripts/security_scan.py dependencies || result=1
           python3 scripts/security_scan.py images --tag ci || result=1
           exit "$result"
-      - name: Retain scan reports and smoke-test evidence
+      - name: Retain test reports, scan reports and smoke-test evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: verification-reports
           path: |
+            **/target/surefire-reports/*.xml
+            **/target/surefire-reports/*.txt
             .local/security/reports/*.json
             .local/security/reports/*smoke.log
           if-no-files-found: ignore
