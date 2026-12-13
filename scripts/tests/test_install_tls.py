@@ -18,6 +18,7 @@ class CertificateInstallTest(unittest.TestCase):
         for folder in ('scripts', 'infra', 'bin', 'renewed'):
             (self.root / folder).mkdir()
         shutil.copyfile(ROOT / 'scripts/install_tls.sh', self.root / 'scripts/install_tls.sh')
+        shutil.copyfile(ROOT / 'scripts/deployment_common.sh', self.root / 'scripts/deployment_common.sh')
         (self.root / 'infra/.env').touch()
         (self.root / 'scripts/deploy.sh').write_text('#!/bin/sh\nprintf "%s" "$1" > "$TEST_DEPLOY_MARKER"\n')
         self.certificate = self.root / 'installed.crt'

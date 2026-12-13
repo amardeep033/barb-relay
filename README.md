@@ -159,7 +159,7 @@ A single-VPS Docker Compose deployment is defined in [`infra/`](infra/), with Ng
 
 Pushes to `main` run tests, secret/vulnerability scans and a container smoke test, publish commit-tagged images to GHCR and deploy over SSH once the GitHub environment and VPS are configured. Feature branches and pull requests only run checks.
 
-Start with the [deployment guide](docs/deployment.md) for prerequisites, domain/certificates, secret initialization, deployment, backups and rollback. Public hosting requires those host-specific settings. Local development uses the complete `infra/.env.local` configuration.
+Production uses a verified deployment bundle and digest-pinned GHCR images; the VPS needs no Git checkout or application build tools. Start with the [deployment guide](docs/deployment.md) and [production checklist](docs/deployment-checklist.md) for prerequisites, domain/certificates, secret initialization, deployment, backups and rollback. Public hosting requires those host-specific settings. Local development uses the complete `infra/.env.local` configuration.
 
 ## Documentation
 

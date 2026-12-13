@@ -2,20 +2,15 @@
 # Back up the deployment database in PostgreSQL custom format; retain credentials separately.
 set -euo pipefail
 umask 077
-PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${BARB_RELAY_ENV_FILE:-$PROJECT_DIR/infra/.env}"
-BACKUP_DIR="${BARB_RELAY_BACKUP_DIR:-$PROJECT_DIR/backups}"
-COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$PROJECT_DIR/infra/compose.yml" -f "$PROJECT_DIR/infra/compose.prod.yml")
-# Optional local override is explicit; production continues to use the committed Compose model.
-if [[ -n "${BARB_RELAY_COMPOSE_OVERRIDE:-}" ]]; then
-  COMPOSE+=(-f "$BARB_RELAY_COMPOSE_OVERRIDE")
-fi
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/deployment_common.sh"
+BACKUP_DIR="${BARB_RELAY_BACKUP_DIR:-$DEPLOY_HOME/backups}"
 
 if [[ "${1:-}" == --help ]]; then
   echo "Usage: $0 [backup | restore FILE --confirm-replace]"
   exit 0
 fi
 [[ -f "$ENV_FILE" ]] || { echo "Missing deployment environment file." >&2; exit 1; }
+deployment_lock
 case "${1:-backup}" in
   backup)
     mkdir -p "$BACKUP_DIR"

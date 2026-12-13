@@ -1,191 +1,261 @@
 # Deployment
 
-[Project overview](../README.md) · [Security](security.md) · [Reliability](reliability.md)
+[Project overview](../README.md) · [Security](security.md) · [Reliability](reliability.md) · [Production checklist](deployment-checklist.md)
 
 ## Target and scope
 
-The deployment target is one Linux VPS running Docker Engine and Docker Compose **2.24.4 or newer**, with Nginx as the public HTTPS ingress. The repository supplies application Dockerfiles, a base Compose model, production overrides, database backup/restore commands and CI/CD workflows. The unified observability pipeline is optional.
+Production runs on one x86-64 Linux VPS with Docker Engine, Docker Compose 2.24.4 or newer, Bash, Python 3, OpenSSL, tar, SHA-256 utilities and `flock` (util-linux). Git, application source, Dockerfiles, Java, Maven and Node are not required on the VPS. Nginx exposes HTTP/HTTPS; other services stay private. Resource limits are initial allocations, not measured hosting-capacity guarantees.
 
-A live deployment still requires a server, domain/DNS, valid public TLS certificate and host-managed secrets. Adding these files does not mean a public instance has been provisioned. CPU/memory limits are initial allocations, not benchmark results or a hosting-capacity guarantee.
+Production uses a small release bundle and published images. Local development continues to use the repository's Compose files and Dockerfiles. No workflow provisions a server, configures DNS, creates production passwords or obtains public certificates.
 
 ## Infrastructure layout
 
+In the repository:
+
 ```text
+.github/workflows/
+├── ci.yml
+└── deploy.yml
+scripts/
+├── release.py                 # Build, verify and install deployment bundles
+├── deployment_common.sh       # Shared paths, Compose selection and host lock
+├── deploy.sh                  # Validate, deploy, inspect and roll back
+├── backup.sh
+└── install_tls.sh
 infra/
-├── compose/
-│   ├── postgres.compose.yml
-│   ├── rabbitmq.compose.yml
-│   ├── redis.compose.yml
-│   └── otel.compose.yml
-├── observability/
-│   ├── collector.yml
-│   ├── loki.yml
-│   ├── tempo.yml
-│   ├── prometheus.yml
-│   └── grafana/
-├── nginx/
-│   └── barb-relay.conf
 ├── compose.yml
 ├── compose.prod.yml
+├── compose/                   # Infrastructure definitions resolved by the runner
+├── nginx/
+├── observability/             # Local optional monitoring stack
 └── .env.example
 ```
 
-The base model reuses infrastructure services through Compose `extends` and explicitly declares their referenced volumes. The base model bounds Docker console logs; production overrides add restart policies and resource limits. Java image builds use the repository root as context so Maven can build the parent and Contracts dependency. Runtime Java processes run as UID 10001.
+On the VPS:
 
-`prometheus.yml` scrapes the Collector. Applications run through Compose and reach the Collector through private service DNS. The loopback OTLP receiver also supports isolated development tests.
-
-## First deployment
-
-Install Docker Engine, the Compose plugin, Git and OpenSSL on the VPS. Clone the repository and run from its root:
-
-```bash
-bash scripts/deploy.sh init
+```text
+/opt/barb-relay/
+├── incoming/                  # Transferred archives/checksums and installer
+├── releases/
+│   └── sha-<commit>-<run-id>-<attempt>/
+│       ├── release.json
+│       ├── infra/
+│       │   ├── compose.runtime.json
+│       │   ├── .env.example
+│       │   └── nginx/
+│       │       ├── barb-relay.conf
+│       │       └── cloudflare-realip.conf
+│       └── scripts/
+│           ├── release.py
+│           ├── deployment_common.sh
+│           ├── deploy.sh
+│           ├── backup.sh
+│           └── install_tls.sh
+├── current -> releases/<last-healthy-release>
+├── previous -> releases/<previous-healthy-release>
+├── infra/
+│   ├── .env                   # Host-owned; never supplied by a release
+│   └── secrets/               # Host-owned credentials and certificates
+├── .local/
+│   ├── acme/
+│   ├── deploy.lock
+│   ├── latest-deployment.json # Highest attempted workflow sequence
+│   └── deployed-image-tag
+└── backups/                   # Database archives; copy off-host separately
 ```
 
-This copies `infra/.env.example` to `infra/.env` if absent, generates signing/JWT/internal credentials, generates a Grafana admin password, and creates a private completion-feed certificate for DNS name `delivery`. Existing files are not overwritten. The internal certificate expires after one year; monitor and rotate it before expiry.
+`release.py` resolves the base model and production overrides on the runner with environment interpolation disabled, then removes build definitions, monitoring services and their unused secrets/volumes. The result is a standalone JSON Compose model. It retains seven services, health checks, private ports, resource limits and Docker log rotation. Nginx configuration is taken from that release; relative credential paths resolve against the stable host `infra/` directory.
 
-Edit `infra/.env`: set the public domain and unique PostgreSQL, RabbitMQ and Redis passwords. Default placeholders are rejected by the deploy command. The scripts do not source this file as shell code; Compose reads it through `--env-file`.
-
-Install a valid public full-chain certificate at `infra/secrets/fullchain.pem` and its private key at `infra/secrets/privkey.pem`, or set the file paths in `infra/.env`. Obtain and renew public certificates using the host's chosen certificate-management process. Certificate issuance is not automated by this repository.
-
-The deployment secrets directory is mode 0700. Java-mounted credential files are readable by the non-root runtime, while their parent directory restricts host access. Keep the environment file and public TLS private key private. Compose mounts only the secrets needed by each service.
-
-Do not generate replacement signing keys when restoring an existing database: the original encryption key is required to decrypt accepted delivery credentials. Back up credentials separately in encrypted off-host storage.
-
-Validate configuration and deploy:
-
-```bash
-bash scripts/deploy.sh config
-# Complete GitHub/VPS setup below, then push to main or run the Deploy workflow.
-bash scripts/deploy.sh status
-```
-
-Automated deployment pulls commit-tagged application images from GHCR, backs up an already-running database, and waits for service health. The VPS needs no Java, Maven or Node build environment. A failed pull or backup prevents container restart; a failed health gate reports failure without recording success. There is no automatic rollback or volume deletion. `bash scripts/deploy.sh deploy` remains available for deliberate local image builds; GitHub uses `deploy --pull`.
-
-## Networking and security
-
-Nginx publishes ports 80 and 443. HTTP redirects to the configured HTTPS domain. It serves the compiled frontend through the UI container and proxies `/api/` to Core with replacement forwarding headers. Core trusts forwarding headers only within this topology; do not publish Core directly.
-
-PostgreSQL, RabbitMQ, Redis, Core, Delivery, management listeners and gRPC have no published host ports in the aggregate deployment. Management listeners expose health on the private container interface; metrics are exported over OTLP. The default Compose bridge isolates these services from direct public ingress; also configure the host firewall for SSH/HTTP/HTTPS only.
-
-Core connects to `delivery:9092` with TLS, trusting the configured internal certificate. Delivery binds gRPC to its container interface with the corresponding certificate/private key. Secure dashboard cookies are enabled and development loopback webhook destinations remain disabled.
-
-PostgreSQL initializes the configured database/user in a fresh named volume; that bootstrap account owns the application data and is not a separately provisioned least-privilege role. A deployment handling real customer data should separate administrative and application privileges. Bootstrap variables do not rotate credentials in existing database or broker volumes.
-
-## Configuration and observability
-
-[infra/.env.example](../infra/.env.example) lists deployment settings and secret paths. Application-specific defaults remain in [Core properties](../barb-relay-core/src/main/resources/application.properties) and [Delivery properties](../barb-relay-delivery/src/main/resources/application.properties).
-
-The hosted VPS uses telemetry-off defaults: `OTEL_JAVAAGENT_ENABLED=false`, all exporters `none`, and an empty `COMPOSE_PROFILES`. The monitoring stack is provided for local demonstrations and is not required on the VPS. Both Docker modes use console output with Docker-managed rotation (10 MB × three files per container), defined in the base Compose file. Applications do not create log files or mount log volumes.
-
-For local Docker, copy the complete [local.env.example](../infra/local.env.example) to `infra/.env.local` and set its database/broker/Redis passwords. Initialize credentials with `BARB_RELAY_ENV_FILE="$PWD/infra/.env.local" bash scripts/deploy.sh init`. The local file already sets `DOMAIN_NAME=localhost`; it does not require `infra/.env`. Use exactly one environment file per command: `infra/.env` for the VPS or `infra/.env.local` for local Docker. Provide a local development certificate before starting:
-
-```bash
-# Local testing only: this certificate is not publicly trusted.
-openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost \
-  -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
-  -keyout infra/secrets/privkey.pem -out infra/secrets/fullchain.pem
-
-docker compose --env-file infra/.env.local \
-  -f infra/compose.yml up -d --build --wait
-```
-
-Generate a development certificate only for a new local setup; never overwrite an installed production certificate/key. The independent local environment file enables all OTLP exporters, the agent, full local sampling and monitoring containers. Visit `https://localhost` and explicitly trust the development certificate in your local environment. Use `compose.prod.yml` only when its VPS resource/restart settings are desired; console log rotation also works without it.
-
-Grafana (3000), Collector OTLP HTTP (4318) and Prometheus (9090) bind to host loopback. Loki and Tempo remain private. Deployment initialization generates the Grafana password at `infra/secrets/grafana-admin.key`; changing this initial file does not rotate an existing Grafana account.
-
-If telemetry is enabled on a VPS later, explicitly set `OTEL_JAVAAGENT_ENABLED=true`, the desired exporters and `COMPOSE_PROFILES=observability`. Recreate applications after configuration changes. Before disabling a running monitoring stack, disable exports, recreate applications and run `bash scripts/deploy.sh observability-stop`. Clearing the profile alone does not stop existing containers.
-
-Loki/Tempo retain 72 hours in local named volumes, Prometheus seven days, and Grafana keeps its own state volume. Database backups do not include these optional monitoring volumes. Old application file-log volumes from the previous configuration remain unmounted; remove them individually only after deciding whether their contents are needed. Never use volume-wide cleanup to migrate logging.
-
-Application launch scripts have been retired in favor of Compose. Optional direct JVM tests can still use the `local-files` logging profile; see [observability](observability.md).
-
-## Database backup and restore
-
-```bash
-bash scripts/backup.sh backup
-```
-
-Backups use PostgreSQL custom format with both application schemas and are checked with `pg_restore --list`. Files are written with restricted permissions to ignored `backups/`; override the directory with `BARB_RELAY_BACKUP_DIR`. Schedule the command on the host and copy backups to encrypted off-host storage. The script does not schedule jobs, expire archives, back up broker volumes or archive secrets.
-
-Restore only after selecting a backup and confirming that its schema is compatible with the application images:
-
-```bash
-bash scripts/backup.sh restore /path/to/backup.dump --confirm-replace
-```
-
-The command stops Nginx and both application writers, restores the database in one transaction and leaves applications stopped for inspection. It replaces application data in the selected database. Verify recovery on a disposable deployment before using it against real data.
-
-A PostgreSQL snapshot alone is not an atomic snapshot of RabbitMQ and Redis. Restoring it can replay earlier work while external webhook side effects remain committed. Review queued/in-flight work, outbox recovery and recipient deduplication during a recovery exercise.
-
-## Rollback and certificate renewal
-
-```bash
-bash scripts/deploy.sh rollback PREVIOUS_IMAGE_TAG
-```
-
-Rollback uses cached Core, Delivery and UI images when present, or pulls missing images from the configured repository prefix. For GHCR deployments use a prior release tag recorded in `.local/deployed-image-tag` or the workflow logs and keep registry access available. Set `IMAGE_REPOSITORY_PREFIX` in `infra/.env` to the same prefix used by the workflow; empty prefixes select local image names. It changes application images, not the database, configuration files or external side effects. Check schema/configuration compatibility before rollback; startup SQL is not a general versioned migration framework.
-
-After renewing the public certificate files, run:
-
-```bash
-bash scripts/deploy.sh renew-tls
-```
-
-This recreates Nginx so replacement file mounts are picked up. For internal gRPC certificate rotation, update the certificate/key pair together and recreate Core and Delivery; validate trust before removing the previous deployment configuration.
+The bundle contains ten files including its manifest. It cannot install application source, a Git checkout, an actual environment file or private credentials. Installation verifies an exact file allowlist, archive and individual file checksums, rejects links/path traversal, and refuses to overwrite a different existing release.
 
 ## Automatic GitHub deployment
 
-[CI](../.github/workflows/ci.yml) runs secret/history scanning, Java/UI verification, deployment/security policy tests, shell/Compose validation, a live container smoke test, and dependency/container vulnerability scans. Feature-branch pushes and pull requests build, smoke-test and scan the three application images without publishing or deploying. [Deploy](../.github/workflows/deploy.yml) runs on pushes to `main` and supports manual dispatch on `main`.
-
 ```text
-Push main → source/secret checks and tests → build images → Compose smoke + vulnerability scans
-          → export verified image archive → load/checksum/publish to GHCR
-          → production environment → verified SSH → pull images → database backup
-          → Compose recreation and health gate
+Push main
+└── deploy.yml
+    ├── verify → ci.yml
+    │   ├── Secret/history scanning, Java/UI tests and configuration validation
+    │   ├── Build three application images once
+    │   ├── Container flows, artifact runtime/redeployment and vulnerability checks
+    │   └── Export verified image archive and reports
+    ├── publish
+    │   ├── Check image archive checksum and load those exact images
+    │   ├── Publish release-tagged images to GHCR without rebuilding
+    │   └── Package the matching deployment files and upload production-deployment
+    └── deploy [ENABLE_PRODUCTION_DEPLOY == true]
+        ├── Check latest main revision using GitHub API on the runner
+        ├── Transfer bundle and verified installer over SSH/SCP
+        ├── Check latest main again immediately before remote execution
+        └── On VPS: verify → install → lock → pull → preflight → backup → up → health
 ```
 
-All three images are built on the x86-64 GitHub-hosted runner. Publication downloads and verifies the scanned/smoke-tested Docker image archive and pushes those same images without rebuilding. Use an x86-64 VPS; ARM hosts require changing the build platform configuration before deployment. Selective service builds/deployments are not configured: each verified release updates the three application images together. Persistent PostgreSQL, RabbitMQ and Redis volumes are retained. Compose can recreate infrastructure when its configuration changes.
+Feature-branch pushes and pull requests run CI without publishing or deploying. The production bundle is created after successful CI from an explicit checkout of that same commit. Image labels must match its revision. Published tags use `sha-<full-SHA>-<run-id>-<attempt>`; the manifest and runtime Compose model additionally pin Core, Delivery and UI to their GHCR digests. The public edge uses the same verified UI image. These application bytes cannot change if a registry tag is later moved. Infrastructure retains the repository's existing official image tags.
 
 ### GitHub configuration
 
-Create the `production` GitHub environment and add:
+Keep the **repository Actions variable** `ENABLE_PRODUCTION_DEPLOY=false` until manual production acceptance is complete. Set it under **Settings → Secrets and variables → Actions → Variables**. An absent variable also skips the deploy job. CI, publication and bundle upload still run while it is disabled.
 
-| Environment secret | Value |
+Create/check the `production` environment under **Settings → Environments**, restrict it to `main`, and configure these environment secrets only when the server is ready:
+
+| Secret | Value |
 | --- | --- |
-| `DEPLOY_HOST` | VPS hostname or IP address |
-| `DEPLOY_USER` | Linux deployment account |
-| `DEPLOY_SSH_KEY` | Private key whose public key is authorized on the VPS |
-| `DEPLOY_KNOWN_HOSTS` | SSH host-key entries verified independently with the VPS provider/console |
+| `DEPLOY_HOST` | VPS IPv4 address or hostname, e.g. `148.113.25.194` |
+| `DEPLOY_USER` | Non-root deployment account, e.g. `amardeep` |
+| `DEPLOY_SSH_KEY` | Dedicated CD private key; do not reuse personal or office SSH keys |
+| `DEPLOY_KNOWN_HOSTS` | VPS SSH host-key entry verified against the trusted provider console/host fingerprint |
 
-Restrict the environment to `main`. Required environment reviewers, if configured, introduce an approval step; omit that requirement for unattended deployments. Enable repository Actions and allow the workflow to publish packages. Publishing is blocked by any secret or HIGH/CRITICAL vulnerability finding. Reports are retained as `verification-reports`; review lower-severity findings there as well. Publishing uses the built-in `GITHUB_TOKEN` with `packages: write` only in the publishing job; no registry password is required in repository secrets. Existing GHCR packages must grant this repository access.
+The workflow uses strict SSH host checking and batch authentication. `ssh-keyscan` alone does not authenticate a host: compare its fingerprint independently before saving its output. The matching deployment public key belongs in the deployment user's `~/.ssh/authorized_keys`; use `restrict` to disable forwarding/PTY while allowing deployment commands. Docker access is effectively host-administrative access.
 
-### VPS preparation
+Actions must be enabled and able to write packages. Publishing uses `GITHUB_TOKEN` with `packages: write`, not a personal registry password. Existing packages must grant this repository access. For private packages the VPS needs a separate Docker login with package-read permission; public packages can be pulled anonymously. Anonymous metadata access for all three BarbRelay packages was verified on 13 December 2026, but a pull from the VPS remains an acceptance check.
 
-1. Prepare a clean clone at `/opt/barb-relay`, owned by the deployment user, with Git access to the repository and Docker/Compose installed. The SSH workflow does not provision the host. Docker access grants substantial host privileges.
-2. Run `bash scripts/deploy.sh init`, configure real connection credentials/domain/certificates in `infra/.env`, and keep production secrets on the VPS.
-3. Set `IMAGE_REPOSITORY_PREFIX=ghcr.io/<lowercase-owner>/<lowercase-repository>/` in `infra/.env`. Keep the trailing slash. Leave the VPS OTel defaults off.
-4. For private GHCR packages, authenticate Docker as the deployment user on the VPS with a GitHub token that has `read:packages` and access to the packages. Public packages can be pulled anonymously. This host-side read credential is separate from the workflow's publishing token. Use `docker login ghcr.io --username YOUR_GITHUB_USER --password-stdin`; supply the token through standard input, not a committed file or command argument.
-5. Commit and push these configuration files to `main`, or dispatch **Deploy** on `main` after the initial setup. Inspect the workflow and `bash scripts/deploy.sh status`.
+### Revision consistency and stale deployment protection
 
-Images are named `ghcr.io/<owner>/<repository>/barb-relay-core:sha-<full-SHA>-<run-id>-<attempt>`, with matching Delivery/UI names and tags. Workflow image names are lowercased automatically. Run/attempt suffixes prevent a rerun from replacing image tags used by an earlier release. Re-run all jobs after a publication failure so all three images have the same release tag. The workflow checks out the same revision on the VPS, passes its image prefix/tag to `deploy --pull`, and refuses a queued/re-run revision already superseded on `main`. It verifies SSH host identity, pulls all three images before restart, validates Nginx, backs up an existing database and waits for health.
+The same checked commit drives CI, image labels and bundle contents. Each bundle records revision, unique release tag, workflow run number/attempt, image digests and file checksums. The archive checksum is verified before transfer and again over the authenticated SSH channel on the VPS. Checksums detect corruption; trust comes from the verified workflow artifacts and SSH host identity, not from an unauthenticated checksum download.
 
-Keep `IMAGE_TAG=local` as the local-build default in the template; the workflow overrides it for each release. For manual registry deployment, first check out the desired revision, then supply its full commit tag explicitly:
+The runner checks `main` before transfer and immediately before SSH execution, without Git on the VPS. GitHub's `production-deployment` concurrency group serializes runs and never cancels an active deployment. A host `flock` also serializes deployments, rollback, backup/restore and TLS installation, including commands run manually.
+
+Under that lock, the host rejects a workflow run number/attempt older than the highest previously accepted attempt. The high-water mark is recorded before pulling and survives failures and explicit rollback; a failed new release does not authorize an old queued workflow. Repeating the exact same release is allowed for recovery. A deploy-only workflow retry reads the original published tag from the bundle; it does not invent a tag using the retry attempt. Do not delete/reset this state to deploy an old release: use explicit rollback instead. Keep the workflow identity/run-number sequence continuous when changing workflow files.
+
+A push can arrive after the final API check while a deployment is already running. That active deployment is allowed to finish; the newer verified workflow subsequently deploys. These checks prevent knowingly superseded queued deployments, not future pushes or atomic coordination with GitHub branch updates.
+
+### What a failed deployment changes
+
+Pull failures, invalid Nginx configuration and failed database backups prevent application recreation. Failed health checks do not move `current` or record a successful release. Some new containers may nevertheless be running after a failed health gate; inspect the candidate release and choose a schema-compatible rollback explicitly. There is no automatic database restore or automatic rollback.
+
+## First deployment
+
+Do not clone the repository on the VPS. Prepare `/opt/barb-relay` owned by the deployment user (0750), then download the **production-deployment** artifact from the desired successful publishing run to the laptop. Do not use an older workflow's bundle when setting up a newer release. Verify/extract the outer GitHub artifact ZIP on the laptop, then verify the enclosed checksum:
 
 ```bash
-IMAGE_REPOSITORY_PREFIX=ghcr.io/owner/repository/ \
-  IMAGE_TAG=sha-FULL_40_CHARACTER_COMMIT_SHA-RUN_ID-ATTEMPT bash scripts/deploy.sh deploy --pull
+sha256sum -c barb-relay-deployment.sha256
+tar -xzf barb-relay-deployment.tar.gz scripts/release.py
 ```
 
-Deployment runs are serialized and a running deployment is not canceled by a newer push. Failed verification or incomplete image publication prevents deployment. A failed health gate can leave some new containers running: inspect the stack and choose a schema-compatible rollback explicitly. Registry tags, image availability and database/configuration compatibility remain part of rollback operations. The verified image artifact expires after one day; re-run the full workflow when it is no longer available. See [security checks](security.md#before-publishing) for scope, local commands and limitations.
+Transfer the archive, checksum and extracted installer to `/opt/barb-relay/incoming/` using the already verified SSH connection. For manual installation, compare the archive's SHA-256 on both machines using that trusted channel. On the VPS, from `incoming/`, install without starting containers:
 
-No workflow, registry publication or SSH deployment is triggered by creating these files locally. The pipeline becomes active after pushing the workflows and configuring the server and GitHub environment.
+```bash
+sha256sum -c barb-relay-deployment.sha256
+ARCHIVE_SHA="$(sha256sum barb-relay-deployment.tar.gz | cut -d ' ' -f 1)"
+python3 release.py install barb-relay-deployment.tar.gz \
+  --sha256 "$ARCHIVE_SHA" --home /opt/barb-relay
+```
 
-Reference: [GitHub Container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+The installer prints the exact release directory. Use that path until `current` exists. Below, `RELEASE_DIR` means that printed path, not a guessed tag:
+
+```bash
+RELEASE_DIR=/opt/barb-relay/releases/sha-FULL_COMMIT-RUN_ID-ATTEMPT
+bash "$RELEASE_DIR/scripts/deploy.sh" init
+```
+
+Initialization creates the host's `infra/.env` only if absent, signing/authentication/internal keys, and a private gRPC certificate for `delivery`. It does not generate Grafana credentials for production. Existing keys/certificates remain untouched. Java credentials are readable by UID 10001 inside the containers; their host parent directory is 0700. Keep `infra/.env` and the public TLS private key mode 0600. The internal gRPC certificate lasts one year; plan and verify rotation before expiry.
+
+Edit the host environment: set `DOMAIN_NAME=barbrelay.deep033.dev` and unique PostgreSQL, RabbitMQ and Redis passwords. Never paste passwords/private keys into a ticket, workflow log or commit. Compose reads `--env-file`; scripts do not source it as shell code. Manifest image digests are authoritative; `IMAGE_TAG`/`IMAGE_REPOSITORY_PREFIX` in the host file cannot redirect artifact deployments.
+
+Keep the agent/exporters off and `COMPOSE_PROFILES` empty. Production bundles additionally enforce disabled exporters/agent and contain no monitoring services. Keep registration/ingestion disabled while preparing the public instance if it should not accept traffic yet.
+
+Complete encrypted credential backup and [public TLS setup](#public-certificate-issuance-and-automatic-renewal) before starting the application. Validate configuration and perform the approved manual deployment:
+
+```bash
+bash "$RELEASE_DIR/scripts/deploy.sh" config
+bash "$RELEASE_DIR/scripts/deploy.sh" deploy --pull
+bash /opt/barb-relay/current/scripts/deploy.sh status
+```
+
+Deployment pulls exact application digests before changing containers, validates Nginx, backs up an existing running database, and waits up to 240 seconds for service health. Initial infrastructure images are pulled by Compose. Verify the public certificate, account access, ingestion, signed deliveries, retries, intermediate attempt projection and reconciliation with controlled receivers. No private/loopback destination exception should be retained in production.
+
+Only after manual acceptance, configure the dedicated CD secrets and set `ENABLE_PRODUCTION_DEPLOY=true`. Verify CD with a separately approved push, then prove business data and volume identities survived. No local code edit, document update or test in this repository enables the GitHub variable.
+
+## Networking and security
+
+Nginx publishes only 80/443; HTTP redirects to the HTTPS domain except for ACME challenges. Database, broker, Redis, application ports, management listeners and gRPC remain private. Keep the firewall limited to SSH/HTTP/HTTPS. Docker-published ports require their own review because Docker forwarding can bypass simple UFW rules.
+
+Nginx replaces forwarded headers and trusts only configured Cloudflare ranges. Do not expose Core directly. Core uses TLS for `delivery:9092` and an internal token. Dashboard cookies are secure and production destination validation forbids loopback/private networks. PostgreSQL's bootstrap user owns the application data; it is not a separate least-privilege application role.
+
+Database/broker bootstrap passwords do not rotate existing volume users automatically. Rotate credentials through a reviewed procedure, never by regenerating environment values on every release.
+
+## Configuration and observability
+
+The [environment template](../infra/.env.example) describes host settings. Production uses `/opt/barb-relay/infra/.env`, preserved across releases. Runtime scripts resolve the selected release and stable host paths; do not copy environment/secrets into release directories.
+
+Production bundles deliberately exclude Collector, Loki, Tempo, Prometheus and Grafana. The agent and all OTLP exporters are disabled even if host environment values request them. Console logs use Docker's `json-file` rotation: 10 MB × three files per container. Reintroducing production monitoring is a separate reviewed change.
+
+Local Docker still uses the repository model, including optional monitoring:
+
+```bash
+# After initializing credentials and providing a local development TLS certificate:
+docker compose --env-file infra/.env.local -f infra/compose.yml up -d --build --wait
+```
+
+Use [infra/local.env.example](../infra/local.env.example) as the independent local environment template. Initialize with `BARB_RELAY_ENV_FILE="$PWD/infra/.env.local" bash scripts/deploy.sh init`. A source checkout retains `deploy.sh deploy` for deliberate local builds; a production bundle accepts only `deploy --pull`. See [observability](observability.md) for local telemetry details.
+
+## Data preservation and database backup
+
+Production always uses Compose project `barb-relay`. Releases retain the names `barb-relay_postgres_data`, `barb-relay_rabbitmq_data` and `barb-relay_redis_data`; changing the release directory does not create a new project. Deployment never runs `down --volumes`, prunes volumes or replaces host environment/secret/TLS files. It can recreate infrastructure if its configuration changes.
+
+```bash
+bash /opt/barb-relay/current/scripts/backup.sh backup
+```
+
+Archives use PostgreSQL custom format, are inspected using `pg_restore --list`, and go to protected `/opt/barb-relay/backups/`. `BARB_RELAY_BACKUP_DIR` selects another location. Backups share the deployment lock. Copy them to encrypted off-VPS storage and define retention; this script does not schedule, expire or export them.
+
+Restoration is destructive to the selected database and requires explicit confirmation:
+
+```bash
+bash /opt/barb-relay/current/scripts/backup.sh restore /path/to/backup.dump --confirm-replace
+```
+
+It validates the archive, stops Nginx/Core/Delivery, restores in a transaction and leaves writers stopped for compatibility checks. Verify restore in a separate disposable Compose project/database before using production data. Existing local restoration tests are evidence of script behavior, not evidence that your off-VPS recovery works.
+
+A PostgreSQL dump is not an atomic RabbitMQ/Redis snapshot. External webhook side effects may already exist when restoring older database state; account for outbox recovery, queued work and receiver deduplication.
+
+### Separate encrypted credential backup
+
+Signing-key loss prevents decryption of accepted endpoint credentials. Back up `infra/.env`, signing/auth/internal keys, internal gRPC material and public TLS material separately from database archives. Do not regenerate keys when restoring an existing database.
+
+For example, on the **laptop**, once production credentials exist and GnuPG is installed:
+
+```bash
+set -o pipefail
+umask 077
+mkdir -p "$HOME/barb-relay-backups"
+chmod 700 "$HOME/barb-relay-backups"
+CREDENTIAL_BACKUP="$HOME/barb-relay-backups/credentials-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
+ssh deep-vps 'tar -C /opt/barb-relay -czf - infra/.env infra/secrets' \
+  | gpg --symmetric --cipher-algo AES256 --output "$CREDENTIAL_BACKUP"
+gpg --decrypt "$CREDENTIAL_BACKUP" | tar -tzf -
+```
+
+Enter a strong encryption passphrase interactively and retain it separately. The verification lists filenames, not secret contents. Keep an additional encrypted copy outside both laptop and VPS, and rehearse decryption/restoration into a protected temporary directory. Never commit the backup. Certbot account/renewal state in `/etc/letsencrypt` is separate host-managed material; plan its protected backup or reissuance procedure too.
+
+## Rollback and certificate renewal
+
+Retain prior release directories and their registry digests. To roll back after reviewing database/schema compatibility:
+
+```bash
+bash /opt/barb-relay/current/scripts/deploy.sh rollback sha-PREVIOUS_COMMIT-RUN_ID-ATTEMPT
+```
+
+The target's own validated scripts/configuration and pinned images are selected. Health success moves `current` and `previous`; the stale-deployment high-water mark is preserved. No secrets, database contents or external side effects are reverted. Missing images can be pulled by digest. Startup SQL is not a general migration rollback framework.
+
+After replacing public certificate files, `bash /opt/barb-relay/current/scripts/deploy.sh renew-tls` validates Nginx and recreates its file mounts. The Certbot install hook validates hostname, remaining validity and key/certificate match first. Internal gRPC rotation requires updating its pair and restarting both backends with compatible trust.
+
+The bundle artifact is retained for 30 days; the large verified-image archive for one day. Keep approved deployment bundles/checksums and retained images for your rollback window. An expired image artifact requires rerunning full CI before publication; never rebuild an old tag silently. Do not remove current/previous releases or high-water state during manual disk cleanup.
 
 ## Stopping
 
-`bash scripts/deploy.sh stop` stops deployment containers without removing volumes. Avoid `docker compose down --volumes` on a deployment containing data you need to keep.
+`bash /opt/barb-relay/current/scripts/deploy.sh stop` stops containers while preserving volumes. Diagnose a failed first deployment with the candidate release's script because `current` is only created after health success.
+
+References: [Compose configuration rendering](https://docs.docker.com/reference/cli/docker/compose/config/), [GitHub workflow artifacts](https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts), [GHCR authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+
+The following dated local-verification sections describe earlier repository-based deployment checks. The artifact workflow and current VPS prerequisite status above and in the [checklist](deployment-checklist.md) supersede earlier statements that CI or publication had not run.
+
+## Artifact deployment verification — 13 December 2026
+
+Local verification passed 36 deployment/security/TLS/release tests, actionlint, shell/Python syntax and secret scans of the publishable tree, index and history (zero findings). The release tests cover archive/file integrity, unsafe entries, image revision mismatch, stale workflow/attempt rejection, retries, host locking, failed health gates, rollback, stable backup paths and repeated initialization without credential replacement.
+
+A disposable Docker regression used the compiled runtime model with existing local application images and explicit test-only receiver exceptions. HTTPS UI, secure cookies/CSRF, two signed webhook deliveries and both projections passed. Application recreation preserved delivery identities/status and PostgreSQL/RabbitMQ/Redis volume identities. Production defaults were checked before applying the test override; no source/build or monitoring services were present in the compiled model.
+
+The operational regression passed registration/Redis failure behavior, switches, graceful shutdown, actual backup/restoration into an isolated PostgreSQL stack, the ACME webroot and certificate installation/recreation. These checks did not deploy to the VPS or publish a release. The new workflow must still pass on GitHub after the owner's approved commit/push. Evidence is kept locally in `.local/security/reports/artifact-runtime-smoke.json` and `operations-smoke.json`.
 
 ## Previous deployment verification
 
@@ -229,13 +299,13 @@ A clean Maven verification passed all 175 default Java tests. Compose mode resol
 
 ## CI/CD configuration verification
 
-The deployment control flow was checked locally with actionlint, shell syntax validation, GHCR/local Compose resolution and 12 isolated deployment-script tests. Security scope/severity/coverage behavior additionally has six tests. Tests cover publication pull/preflight/backup ordering, failed pulls, failed backups, failed health checks, revision validation, preservation of the last successful release marker, local builds and rollback pulls. They do not contact GitHub, a registry or a VPS. Registry publication and SSH deployment still require the external setup described above and have not been executed.
+The deployment control flow was checked locally with actionlint, shell syntax validation, GHCR/local Compose resolution and 12 isolated deployment-script tests. Security scope/severity/coverage behavior additionally has six tests. Tests cover publication pull/preflight/backup ordering, failed pulls, failed backups, failed health checks, revision validation, preservation of the last successful release marker, local builds and rollback pulls. They do not contact GitHub, a registry or a VPS. At that local verification point, registry publication and SSH deployment had not been executed. The current status is recorded in the production checklist.
 
 ## Pre-publication verification
 
 CI now builds once, starts a disposable production-shaped stack for the HTTPS/UI/two-destination smoke test, scans resolved dependencies and the exact application images, and exports successful images for publication. The publishing job checks the archive checksum and pushes the loaded images; it does not rebuild them.
 
-The local review found actionable vulnerabilities and applied compatible patches. The Spring Boot 4 / Framework 7 upgrade cleared both Spring MVC release blockers without suppressions. See the dated [security review](security.md#review-on-12-december-2026) before attempting the first hosted release. CI workflows have been linted locally but not dispatched, and no images have been published to GHCR.
+The local review found actionable vulnerabilities and applied compatible patches. The Spring Boot 4 / Framework 7 upgrade cleared both Spring MVC release blockers without suppressions. See the dated [security review](security.md#review-on-12-december-2026) before attempting the first hosted release. At that pre-publication review, workflows had only been linted locally and images had not yet been published. Subsequent CI and publication succeeded; see the current checklist.
 
 
 ## Delivery claim configuration and verification
@@ -295,8 +365,7 @@ It checks the two-endpoint happy path, both intermediate retries before success/
 Production configuration stays in the host's `infra/.env`. Defaults leave registration and ingestion enabled, with five registration submissions per IP per 900 seconds. To pause either entry point, edit `REGISTRATION_ENABLED` or `INGESTION_ENABLED` to `false`, then recreate Core with the same Compose files used for that deployment:
 
 ```bash
-docker compose --env-file infra/.env -f infra/compose.yml -f infra/compose.prod.yml \
-  up -d --no-deps --force-recreate --wait core
+bash /opt/barb-relay/current/scripts/deploy.sh deploy --pull
 ```
 
 Use `true` and repeat to resume. This is startup configuration, not a dynamic control plane. Accepted work, cancellation, login and reads continue. Replay is intentionally unaffected. Registration throttling fails closed if Redis is unavailable. For local tests, retain your explicit local override in the command rather than accidentally removing it.
@@ -305,35 +374,64 @@ Both backends use graceful HTTP shutdown, a 70-second RabbitMQ drain, 75 seconds
 
 ## Public certificate issuance and automatic renewal
 
-Repository support is implemented; **a real VPS/domain has not been provisioned or issued a certificate by these local checks**. Use a host-installed Certbot and its renewal timer. The Nginx port-80 ACME location serves `/.well-known/acme-challenge/` from `ACME_WEBROOT` (default `.local/acme` at the repository root) without redirecting it. Other HTTP requests redirect to HTTPS. Keep TCP 80/443 reachable for this HTTP-01 method.
+The public domain/DNS is configured, but certificate issuance, renewal and serving on the VPS are still pending. Use host-managed Certbot with its renewal timer; application deployments do not generate or overwrite public certificates.
 
-On the VPS, assuming a checkout at `/opt/barb-relay`, configure the actual domain in `infra/.env`, DNS, host firewall and bootstrap TLS files first. The temporary bootstrap certificate must cover that domain; it is not a public trusted certificate. Nginx requires certificate files to exist before starting. During initial issuance use DNS-only Cloudflare records, or verify that Cloudflare rules do not redirect/intercept the challenge or require an already trusted origin certificate. After successful issuance, use Cloudflare Full (strict) when proxying HTTPS.
+The Nginx ACME location serves `/.well-known/acme-challenge/` from `/opt/barb-relay/.local/acme` without redirecting. Keep TCP 80/443 reachable and initially use Cloudflare DNS-only. After public HTTPS acceptance, enabling the proxy requires Cloudflare Full (strict) and a separate verification of origin routing.
 
-With Certbot installed using its official platform instructions, run these commands as the appropriate host administrator, replacing the domain and email:
+For a **first installation only**, after installing a verified bundle and preparing its host environment/credentials, Nginx needs a temporary certificate before Certbot can use its webroot. Do not run this key-generation command if either public TLS file already exists; restore/inspect existing material instead. With `RELEASE_DIR` set to the installed release and the default credential paths:
 
 ```bash
-sudo mkdir -p /opt/barb-relay/.local/acme
-sudo chmod 755 /opt/barb-relay/.local/acme
-sudo certbot certonly --webroot -w /opt/barb-relay/.local/acme \
-  -d YOUR_DOMAIN --email YOUR_EMAIL --agree-tos
-sudo env BARB_RELAY_ENV_FILE=/opt/barb-relay/infra/.env \
-  bash /opt/barb-relay/scripts/install_tls.sh /etc/letsencrypt/live/YOUR_DOMAIN
+(
+set -e
+test ! -e /opt/barb-relay/infra/secrets/fullchain.pem
+test ! -e /opt/barb-relay/infra/secrets/privkey.pem
+umask 077
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+  -subj /CN=barbrelay.deep033.dev -addext subjectAltName=DNS:barbrelay.deep033.dev \
+  -keyout /opt/barb-relay/infra/secrets/privkey.pem \
+  -out /opt/barb-relay/infra/secrets/fullchain.pem
+mkdir -p /opt/barb-relay/.local/acme
+chmod 755 /opt/barb-relay/.local/acme
+)
 ```
 
-The install hook checks the hostname, remaining validity and certificate/key match. It replaces the configured certificate/key files, validates Nginx configuration and recreates Nginx so file-backed secret mounts pick up the replacement inodes. It does not issue certificates or modify the internal gRPC certificate. Keep a protected copy of the previous certificate pair for manual recovery if recreation fails.
+The subshell stops if either file already exists. The bootstrap certificate is not publicly trusted and must not be treated as HTTPS acceptance.
 
-Install this root-owned, executable deploy hook at `/etc/letsencrypt/renewal-hooks/deploy/barb-relay`:
+After explicit approval, start **only Nginx** using the installed runtime model:
+
+```bash
+bash -c 'set -euo pipefail
+  source "$1/scripts/deployment_common.sh"
+  "${COMPOSE[@]}" pull nginx
+  "${COMPOSE[@]}" up -d --no-deps --wait nginx
+' -- "$RELEASE_DIR"
+```
+
+This uses the shared Compose arguments, not a Git checkout. `--no-deps` avoids starting the backend/database just to serve the ACME challenge. Requests to the application can return 502 until the initial application deployment is complete.
+
+With Certbot installed according to its official platform instructions, issue and install the real certificate:
+
+```bash
+sudo certbot certonly --webroot -w /opt/barb-relay/.local/acme \
+  -d barbrelay.deep033.dev --email YOUR_EMAIL --agree-tos
+sudo env BARB_RELAY_ENV_FILE=/opt/barb-relay/infra/.env \
+  bash "$RELEASE_DIR/scripts/install_tls.sh" /etc/letsencrypt/live/barbrelay.deep033.dev
+```
+
+The install hook checks hostname, remaining validity and key/certificate match, replaces the host files, validates Nginx and recreates its file mounts. It does not change gRPC material. Protect a previous certificate pair for manual recovery if recreation fails. Initial installation uses the candidate release path because `current` does not exist until the application passes its health gate.
+
+After the first healthy application deployment, install this root-owned executable hook at `/etc/letsencrypt/renewal-hooks/deploy/barb-relay`:
 
 ```sh
 #!/bin/sh
 set -eu
 export BARB_RELAY_ENV_FILE=/opt/barb-relay/infra/.env
-exec bash /opt/barb-relay/scripts/install_tls.sh "$RENEWED_LINEAGE"
+exec bash /opt/barb-relay/current/scripts/install_tls.sh "$RENEWED_LINEAGE"
 ```
 
-Restrict it to root (`chmod 700`). Verify the renewal timer supplied by your Certbot installation is enabled (`systemctl list-timers '*certbot*'`) and run `sudo certbot renew --dry-run`. Do not install staging certificates into the live application during a dry run. Separately inspect the served live certificate's hostname/expiry after the initial installation and after an actual renewal. A host-wide hook skips certificates unrelated to BarbRelay's configured domain.
+Use owner root and mode 0700. Verify the installation's renewal timer with `systemctl list-timers '*certbot*'`, then run `sudo certbot renew --dry-run`. The webroot method does not need to stop Nginx. A default dry run does not prove the deploy hook reloaded a certificate: test the hook separately with the currently valid lineage, then inspect the certificate served by the public endpoint. Do not install staging certificates into the live application. A host-wide hook skips certificates unrelated to BarbRelay's domain.
 
-Local verification exercises the HTTP challenge path and installs a new matching self-signed certificate into a disposable Nginx container. It cannot verify public DNS, Let's Encrypt issuance, Cloudflare production routing or the VPS timer. Reference: [Certbot webroot, renewal and deploy hooks](https://eff-certbot.readthedocs.io/en/stable/using.html).
+Local operational tests verify ACME challenge serving and replacement-certificate installation against disposable Nginx. They cannot prove Let's Encrypt issuance, public routing or the VPS renewal timer. Reference: [Certbot webroot, renewal and deploy hooks](https://eff-certbot.readthedocs.io/en/stable/using.html).
 
 ## Operational regression and retention
 

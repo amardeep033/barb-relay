@@ -20,6 +20,7 @@ class DeploymentTest(unittest.TestCase):
         (self.root / 'infra').mkdir()
         (self.root / 'bin').mkdir()
         shutil.copyfile(ROOT / 'scripts/deploy.sh', self.root / 'scripts/deploy.sh')
+        shutil.copyfile(ROOT / 'scripts/deployment_common.sh', self.root / 'scripts/deployment_common.sh')
         (self.root / 'infra/.env').write_text('DOMAIN_NAME=test.example.com\n')
         backup = self.root / 'scripts/backup.sh'
         backup.write_text('#!/bin/sh\nprintf "backup\\n" >> "$TEST_LOG"\nexit "${BACKUP_EXIT:-0}"\n')

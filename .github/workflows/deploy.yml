@@ -24,6 +24,9 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - name: Download scanned and smoke-tested images
         uses: actions/download-artifact@v4
         with:
@@ -46,9 +49,33 @@ jobs:
           release_tag="sha-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           for component in core delivery ui; do
             reference="${image_prefix}barb-relay-${component}:${release_tag}"
+            expected_id="$(docker image inspect --format '{{.Id}}' "barb-relay-${component}:ci")"
             docker tag "barb-relay-${component}:ci" "$reference"
             docker push "$reference"
+            # Resolve the registry digest and confirm publication preserved the verified image.
+            docker pull "$reference"
+            [[ "$(docker image inspect --format '{{.Id}}' "$reference")" == "$expected_id" ]]
           done
+
+      - name: Package deployment files from the verified revision
+        env:
+          REVISION: ${{ github.sha }}
+          RELEASE_TAG: sha-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          docker image inspect barb-relay-core:ci barb-relay-delivery:ci barb-relay-ui:ci > "$RUNNER_TEMP/release-images.json"
+          python3 scripts/release.py build --revision "$REVISION" --tag "$RELEASE_TAG" \
+            --run-number "$GITHUB_RUN_NUMBER" --images "$RUNNER_TEMP/release-images.json" \
+            --output "$RUNNER_TEMP/deployment"
+      - name: Retain the verified deployment bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-deployment
+          path: |
+            ${{ runner.temp }}/deployment/barb-relay-deployment.tar.gz
+            ${{ runner.temp }}/deployment/barb-relay-deployment.sha256
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
 
   deploy:
     if: ${{ vars.ENABLE_PRODUCTION_DEPLOY == 'true' }}
@@ -57,6 +84,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Download deployment bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: production-deployment
+          path: ${{ runner.temp }}/deployment
       - name: Configure verified SSH access
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -68,32 +100,52 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
-      - name: Pull and deploy the verified revision
+      - name: Transfer and deploy the verified release
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           REVISION: ${{ github.sha }}
-          RELEASE_TAG: sha-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
+        working-directory: ${{ runner.temp }}/deployment
         run: |
-          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$RELEASE_TAG" =~ ^sha-[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]
-          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.:-]*$ ]]
-          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
-          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}/"
-          [[ "$image_prefix" =~ ^ghcr\.io/[a-z0-9][a-z0-9._/-]*/$ ]]
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$REVISION" "$image_prefix" "$RELEASE_TAG" <<'REMOTE'
           set -euo pipefail
-          cd /opt/barb-relay
-          git diff --quiet
-          git diff --cached --quiet
-          git fetch origin main
-          # A queued or re-run older workflow must not replace a newer main revision.
-          if [[ "$(git rev-parse origin/main)" != "$1" ]]; then
-            echo "Revision was superseded on main; refusing a stale deployment." >&2
-            exit 1
-          fi
-          git checkout --detach "$1"
-          IMAGE_TAG="$3" IMAGE_REPOSITORY_PREFIX="$2" bash scripts/deploy.sh deploy --pull
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          assert_current_main() {
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$REVISION" ]] || {
+              echo "Revision was superseded on main; refusing a stale deployment." >&2
+              exit 1
+            }
+          }
+          assert_current_main
+          sha256sum -c barb-relay-deployment.sha256
+          archive_hash="$(sha256sum barb-relay-deployment.tar.gz | cut -d ' ' -f 1)"
+          mkdir verified
+          tar -xzf barb-relay-deployment.tar.gz -C verified
+          metadata="$(python3 verified/scripts/release.py metadata verified)"
+          mapfile -t release_values <<< "$metadata"
+          [[ ${#release_values[@]} == 8 ]]
+          RELEASE_TAG="${release_values[0]}"
+          [[ "${release_values[1]}" == "$REVISION" ]]
+          [[ "$RELEASE_TAG" == "sha-$REVISION-$GITHUB_RUN_ID-"* ]]
+          [[ "${release_values[6]}" == "$GITHUB_RUN_NUMBER" ]]
+          # Deploy-only retries reuse the exact already-published bundle and tag.
+          installer_hash="$(sha256sum verified/scripts/release.py | cut -d ' ' -f 1)"
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          ssh "${ssh_options[@]}" "$remote" 'umask 077; test -d /opt/barb-relay && test -w /opt/barb-relay && mkdir -p /opt/barb-relay/incoming'
+          scp "${ssh_options[@]}" barb-relay-deployment.tar.gz "$remote:/opt/barb-relay/incoming/$RELEASE_TAG.tar.gz"
+          scp "${ssh_options[@]}" verified/scripts/release.py "$remote:/opt/barb-relay/incoming/$RELEASE_TAG-install.py"
+          assert_current_main
+          ssh "${ssh_options[@]}" "$remote" bash -s -- "$RELEASE_TAG" "$archive_hash" "$installer_hash" <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          release_tag="$1"
+          archive="/opt/barb-relay/incoming/$release_tag.tar.gz"
+          installer="/opt/barb-relay/incoming/$release_tag-install.py"
+          printf '%s  %s\n' "$2" "$archive" "$3" "$installer" | sha256sum --check --status
+          python3 "$installer" install "$archive" --sha256 "$2" --home /opt/barb-relay
+          bash "/opt/barb-relay/releases/$release_tag/scripts/deploy.sh" deploy --pull
           REMOTE

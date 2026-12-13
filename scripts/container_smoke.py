@@ -90,6 +90,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tag', default='ci', help='Existing local image tag; this test never builds images')
     checks = parser.add_mutually_exclusive_group()
+    checks.add_argument('--artifact-runtime', action='store_true', help='Verify compiled source-free production Compose and data-preserving redeployment')
     checks.add_argument('--observability', action='store_true', help='Also verify lifecycle logs, traces, finalization metrics and retry outcomes')
     checks.add_argument('--operations', action='store_true', help='Verify throttling, switches, graceful stop, backup restore and TLS installation')
     checks.add_argument('--status-updates', action='store_true', help='Verify pending attempt snapshots and gRPC repair with OTel off')
@@ -100,6 +101,8 @@ def main():
     os.umask(0o077)
     REPORTS.mkdir(parents=True, exist_ok=True)
     (REPORTS / 'container-smoke.json').unlink(missing_ok=True)
+    if arguments.artifact_runtime:
+        (REPORTS / 'artifact-runtime-smoke.json').unlink(missing_ok=True)
     if arguments.operations:
         (REPORTS / 'operations-smoke.json').unlink(missing_ok=True)
     if arguments.status_updates:
@@ -189,6 +192,16 @@ def main():
         command = ['docker', 'compose', '--env-file', str(environment_file), '-p', project,
             '-f', str(ROOT / 'infra/compose.yml'), '-f', str(ROOT / 'infra/compose.prod.yml'), '-f', str(override)]
         environment = {**os.environ, **settings}
+        if arguments.artifact_runtime:
+            from release import runtime_config
+            runtime = directory / 'compose.runtime.json'
+            runtime.write_text(json.dumps(runtime_config(ROOT, {
+                component: 'barb-relay-' + component + ':' + arguments.tag
+                for component in ('core', 'delivery', 'ui')})))
+            environment['BARB_RELAY_RELEASE_DIR'] = str(ROOT)
+            command = ['docker', 'compose', '--env-file', str(environment_file), '-p', project,
+                '--project-directory', str(ROOT / 'infra'), '-f', str(runtime), '-f', str(override)]
+
 
         def compose(*parts, **options):
             return subprocess.run(command + list(parts), env=environment, cwd=ROOT, **options)
@@ -203,7 +216,7 @@ def main():
                 assert services[name]['environment']['WEBHOOK_ALLOW_LOOPBACK'] == 'false', name + ' permits local destinations in release configuration'
                 assert not services[name].get('ports'), name + ' publishes an application/management port'
             assert services['core']['environment']['AUTH_COOKIE_SECURE'] == 'true'
-            arguments_ui = services['ui']['build'].get('args') or {}
+            arguments_ui = services['ui'].get('build', {}).get('args') or {}
             assert str(arguments_ui.get('VITE_WEBHOOK_ALLOW_LOOPBACK', 'false')).lower() == 'false'
             assert re.search(r'^ARG VITE_WEBHOOK_ALLOW_LOOPBACK=false$',
                 (ROOT / 'barb-relay-ui/Dockerfile').read_text(), re.MULTILINE)
@@ -404,9 +417,36 @@ def main():
                 verify_operations(api, root, command, environment, directory, REPORTS, environment_file)
 
             result = verify('https://localhost:' + address.rsplit(':', 1)[1], directory / 'public.crt', observe if arguments.observability else observe_lifecycle if arguments.lifecycle else observe_status if arguments.status_updates else observe_operations if arguments.operations else None)
+            if arguments.artifact_runtime:
+                assert set(services) == {'postgres', 'rabbitmq', 'redis', 'core', 'delivery', 'ui', 'nginx'}
+                assert all('build' not in service and 'extends' not in service for service in services.values())
+                def preserved_state():
+                    rows = compose('exec', '-T', 'postgres', 'sh', '-ec',
+                        '''exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT id::text || ':' || status FROM barb_relay_core.delivery_projections ORDER BY id"''',
+                        check=True, capture_output=True, text=True).stdout.strip()
+                    volumes = {}
+                    for name in ('postgres', 'rabbitmq', 'redis'):
+                        container = compose('ps', '-q', name, check=True, capture_output=True, text=True).stdout.strip()
+                        mounts = json.loads(subprocess.check_output(['docker', 'inspect', '--format', '{{json .Mounts}}', container]))
+                        volumes[name] = [mount['Name'] for mount in mounts if mount['Type'] == 'volume']
+                    return rows, volumes
+                before = preserved_state()
+                assert before[0].count('SUCCEEDED') == 2
+                compose('up', '-d', '--no-deps', '--force-recreate', '--no-build', '--wait',
+                        '--wait-timeout', '240', 'core', 'delivery', 'ui', 'nginx', check=True)
+                assert preserved_state() == before, 'Redeployment changed business data or persistent volumes'
+                address = compose('port', 'nginx', '443', capture_output=True, text=True, check=True).stdout.strip()
+                with urllib.request.urlopen('https://localhost:' + address.rsplit(':', 1)[1],
+                        context=ssl.create_default_context(cafile=str(directory / 'public.crt')), timeout=20) as response:
+                    assert response.status == 200
+                result['artifact_runtime'] = True
+                result['redeployment_preserved_data'] = True
+                print('PASS artifact runtime: no source/build/monitoring services; redeployment preserved data and volume identities', flush=True)
             result['images'] = image_ids
             result['image_tag'] = arguments.tag
             (REPORTS / 'container-smoke.json').write_text(json.dumps(result, indent=2) + '\n')
+            if arguments.artifact_runtime:
+                (REPORTS / 'artifact-runtime-smoke.json').write_text(json.dumps(result, indent=2) + '\n')
             print('PASS container smoke: HTTPS UI, secure auth, CSRF, two signed webhook deliveries and both completions', flush=True)
         except Exception as failure:
             print('FAIL container smoke: ' + str(failure), flush=True)
@@ -418,7 +458,7 @@ def main():
                 if 'PASSWORD' in key:
                     redacted = redacted.replace(value, '[REDACTED]')
             (REPORTS / 'container-smoke.log').write_text(redacted)
-            mode = 'operations' if arguments.operations else 'status-updates' if arguments.status_updates else 'observability' if arguments.observability else 'lifecycle' if arguments.lifecycle else None
+            mode = 'artifact-runtime' if arguments.artifact_runtime else 'operations' if arguments.operations else 'status-updates' if arguments.status_updates else 'observability' if arguments.observability else 'lifecycle' if arguments.lifecycle else None
             if mode:
                 (REPORTS / (mode + '-smoke.log')).write_text(redacted)
             compose('down', '--volumes', '--remove-orphans', check=True)

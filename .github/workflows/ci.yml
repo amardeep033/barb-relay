@@ -73,6 +73,7 @@ jobs:
           python3 scripts/tests/test_deploy.py
           python3 scripts/tests/test_security_scan.py
           python3 scripts/tests/test_install_tls.py
+          python3 scripts/tests/test_release.py
           docker compose -f infra/compose.yml -f infra/compose.prod.yml config --quiet
           docker compose --env-file infra/local.env.example -f infra/compose.yml config --quiet
       - name: Validate telemetry pipelines
@@ -97,6 +98,7 @@ jobs:
         run: docker builder prune --all --force
       - name: Start stack and verify HTTPS UI and delivery flow
         run: |
+          python3 scripts/container_smoke.py --tag ci --artifact-runtime
           python3 scripts/container_smoke.py --tag ci --status-updates
           python3 scripts/container_smoke.py --tag ci --operations
           python3 scripts/container_smoke.py --tag ci --observability
