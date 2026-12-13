@@ -1,0 +1,48 @@
+# Local credentials, runtimes and developer state
+.local/
+.env
+.env.*
+!.env.example
+
+# Maven build output
+target/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Browser test reports
+playwright-report/
+test-results/
+
+# IDE and runtime files
+*.iml
+.idea/
+*.log
+
+# Generated Java modernization tooling
+/.github/modernize/java-upgrade/**
+/.github/modernize/.runtime/agent-hooks/**
+
+# Personal notes and working material
+/rough/
+
+# Private key material and runtime infrastructure data
+*.key
+*-key.pem
+*.p12
+*.pfx
+/infra/data/
+/infra/volumes/
+/infra/logs/
+
+# Host-provided deployment credentials and database archives
+/infra/secrets/
+/backups/
+*.dump
+privkey*.pem
+
+# Python helper bytecode
+__pycache__/
+*.py[cod]

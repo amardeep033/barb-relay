@@ -1,0 +1,1400 @@
+{
+  "date": "2026-12-12",
+  "commit": null,
+  "source_manifest_sha256": "1ada8ebdeefe88c446fa896e022b484f409d4041a0d5b5119274294712eb1c6c",
+  "images": {
+    "core": "sha256:26dae04573d50008fb55ffad83a3ff3ddf760badb34f166c02e2ff016f3614fd",
+    "delivery": "sha256:03a595ad588d9a1c4781dcbb97f516e4d76a8fb22d59d813491bba051341f04b",
+    "ui": "sha256:49c03122def9bf0cb039129a45d21d47f20f30d18f768ffd5ee7e8ccc19967f6"
+  },
+  "runtime_versions": {
+    "postgres": "PostgreSQL 17.12 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "rabbitmq": "4.3.6",
+    "redis": "Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=97c9b7ac751c8f00"
+  },
+  "runs": [
+    {
+      "name": "warmup_ingestion",
+      "count": 2000,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 0,
+      "started_at": 1797096686.5580807,
+      "ended_at": 1797096749.9656003,
+      "submission_seconds": 63.40703972999472,
+      "accepted": 2000,
+      "http_statuses": {
+        "202": 2000
+      },
+      "ingestion_per_second": 31.542238977195137,
+      "ingestion_latency_ms": {
+        "p50": 413.856,
+        "p95": 1087.762,
+        "p99": 1406.616
+      },
+      "expected_deliveries": 0,
+      "statuses": {},
+      "observed_terminal": 0,
+      "completion_observed_latency_ms": null,
+      "completion_window_seconds": 63.4075179270003,
+      "completion_per_second": null,
+      "drain_after_submission_seconds": 0,
+      "receiver_requests": 0,
+      "unique_receiver_deliveries": 0,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 0,
+      "peak_pending_sampled": 0,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "warmup",
+      "count": 300,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 1,
+      "started_at": 1797096750.65886,
+      "ended_at": 1797096770.2753434,
+      "submission_seconds": 12.011865110020153,
+      "accepted": 300,
+      "http_statuses": {
+        "202": 300
+      },
+      "ingestion_per_second": 24.975305437766163,
+      "ingestion_latency_ms": {
+        "p50": 600.323,
+        "p95": 979.66,
+        "p99": 1078.663
+      },
+      "expected_deliveries": 300,
+      "statuses": {
+        "SUCCEEDED": 300
+      },
+      "observed_terminal": 300,
+      "completion_observed_latency_ms": {
+        "p50": 7506.669,
+        "p95": 8352.945,
+        "p99": 8485.194
+      },
+      "completion_window_seconds": 19.61648360302206,
+      "completion_per_second": 15.293260814276767,
+      "drain_after_submission_seconds": 7.593332529067993,
+      "receiver_requests": 300,
+      "unique_receiver_deliveries": 300,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 300,
+      "peak_pending_sampled": 187,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 4,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "ingestion_1",
+      "count": 600,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 0,
+      "started_at": 1797096770.6015954,
+      "ended_at": 1797096782.4795845,
+      "submission_seconds": 11.877633347001392,
+      "accepted": 600,
+      "http_statuses": {
+        "202": 600
+      },
+      "ingestion_per_second": 50.51511378329211,
+      "ingestion_latency_ms": {
+        "p50": 298.357,
+        "p95": 515.564,
+        "p99": 613.081
+      },
+      "expected_deliveries": 0,
+      "statuses": {},
+      "observed_terminal": 0,
+      "completion_observed_latency_ms": null,
+      "completion_window_seconds": 11.877987574029248,
+      "completion_per_second": null,
+      "drain_after_submission_seconds": 0,
+      "receiver_requests": 0,
+      "unique_receiver_deliveries": 0,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 0,
+      "peak_pending_sampled": 0,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 2,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "fast_1",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 1,
+      "started_at": 1797096782.8241088,
+      "ended_at": 1797096792.811355,
+      "submission_seconds": 4.784085285034962,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 41.80527479842751,
+      "ingestion_latency_ms": {
+        "p50": 392.284,
+        "p95": 502.465,
+        "p99": 570.236
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 3989.418,
+        "p95": 5370.328,
+        "p99": 5527.765
+      },
+      "completion_window_seconds": 9.987247581011616,
+      "completion_per_second": 20.025537404344778,
+      "drain_after_submission_seconds": 5.0959742069244385,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 121,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_one_1",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096793.161502,
+      "ended_at": 1797096807.7157025,
+      "submission_seconds": 4.147154664970003,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 48.225835821690204,
+      "ingestion_latency_ms": {
+        "p50": 312.214,
+        "p95": 487.623,
+        "p99": 518.524
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 5810.666,
+        "p95": 10351.253,
+        "p99": 10720.494
+      },
+      "completion_window_seconds": 14.554204771004152,
+      "completion_per_second": 13.74173327548979,
+      "drain_after_submission_seconds": 10.394023418426514,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 149,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "ingestion_2",
+      "count": 600,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 0,
+      "started_at": 1797096808.0177283,
+      "ended_at": 1797096818.2571769,
+      "submission_seconds": 10.239124975982122,
+      "accepted": 600,
+      "http_statuses": {
+        "202": 600
+      },
+      "ingestion_per_second": 58.59875735547889,
+      "ingestion_latency_ms": {
+        "p50": 268.762,
+        "p95": 493.639,
+        "p99": 599.479
+      },
+      "expected_deliveries": 0,
+      "statuses": {},
+      "observed_terminal": 0,
+      "completion_observed_latency_ms": null,
+      "completion_window_seconds": 10.239447408996057,
+      "completion_per_second": null,
+      "drain_after_submission_seconds": 0,
+      "receiver_requests": 0,
+      "unique_receiver_deliveries": 0,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 0,
+      "peak_pending_sampled": 0,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 5,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "fast_2",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 1,
+      "started_at": 1797096818.8165321,
+      "ended_at": 1797096826.1204343,
+      "submission_seconds": 4.501546874002088,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 44.42917192644726,
+      "ingestion_latency_ms": {
+        "p50": 308.069,
+        "p95": 578.02,
+        "p99": 631.367
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 2835.566,
+        "p95": 3472.147,
+        "p99": 3605.647
+      },
+      "completion_window_seconds": 7.303904538974166,
+      "completion_per_second": 27.382614180235443,
+      "drain_after_submission_seconds": 2.771353006362915,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 102,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_one_2",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096826.8601236,
+      "ended_at": 1797096841.6414871,
+      "submission_seconds": 3.5729017009725794,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 55.976910852475456,
+      "ingestion_latency_ms": {
+        "p50": 289.582,
+        "p95": 414.475,
+        "p99": 492.944
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 5941.056,
+        "p95": 10808.045,
+        "p99": 11200.556
+      },
+      "completion_window_seconds": 14.78136377199553,
+      "completion_per_second": 13.530551245813728,
+      "drain_after_submission_seconds": 11.057767868041992,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 157,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 1,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "ingestion_3",
+      "count": 600,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 0,
+      "started_at": 1797096841.9867861,
+      "ended_at": 1797096851.9752984,
+      "submission_seconds": 9.98834307299694,
+      "accepted": 600,
+      "http_statuses": {
+        "202": 600
+      },
+      "ingestion_per_second": 60.07002318753692,
+      "ingestion_latency_ms": {
+        "p50": 210.678,
+        "p95": 491.669,
+        "p99": 893.916
+      },
+      "expected_deliveries": 0,
+      "statuses": {},
+      "observed_terminal": 0,
+      "completion_observed_latency_ms": null,
+      "completion_window_seconds": 9.988510790048167,
+      "completion_per_second": null,
+      "drain_after_submission_seconds": 0,
+      "receiver_requests": 0,
+      "unique_receiver_deliveries": 0,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 0,
+      "peak_pending_sampled": 0,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 0,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "fast_3",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 0,
+      "fanout": 1,
+      "started_at": 1797096852.4834778,
+      "ended_at": 1797096858.6787617,
+      "submission_seconds": 3.593823993986007,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 55.651028078916745,
+      "ingestion_latency_ms": {
+        "p50": 290.65,
+        "p95": 430.553,
+        "p99": 489.451
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 2758.67,
+        "p95": 3079.129,
+        "p99": 3147.095
+      },
+      "completion_window_seconds": 6.195284819987137,
+      "completion_per_second": 32.282615862109026,
+      "drain_after_submission_seconds": 2.462570905685425,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 120,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 2,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_one_3",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096859.0276108,
+      "ended_at": 1797096873.595127,
+      "submission_seconds": 4.360442921984941,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 45.866900124209614,
+      "ingestion_latency_ms": {
+        "p50": 305.309,
+        "p95": 628.829,
+        "p99": 793.414
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 6242.91,
+        "p95": 10043.21,
+        "p99": 10459.279
+      },
+      "completion_window_seconds": 14.567517089017201,
+      "completion_per_second": 13.729175588253456,
+      "drain_after_submission_seconds": 10.159186601638794,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 147,
+      "peak_database_connections": 21,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "warmup_two",
+      "count": 300,
+      "client_concurrency": 16,
+      "delivery_instances": 2,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096910.1850789,
+      "ended_at": 1797096924.07765,
+      "submission_seconds": 5.887081445020158,
+      "accepted": 300,
+      "http_statuses": {
+        "202": 300
+      },
+      "ingestion_per_second": 50.95903679976569,
+      "ingestion_latency_ms": {
+        "p50": 295.721,
+        "p95": 501.726,
+        "p99": 599.527
+      },
+      "expected_deliveries": 300,
+      "statuses": {
+        "SUCCEEDED": 300
+      },
+      "observed_terminal": 300,
+      "completion_observed_latency_ms": {
+        "p50": 5167.221,
+        "p95": 7825.009,
+        "p99": 8098.303
+      },
+      "completion_window_seconds": 13.892573992023245,
+      "completion_per_second": 21.594270447812782,
+      "drain_after_submission_seconds": 7.914745092391968,
+      "receiver_requests": 300,
+      "unique_receiver_deliveries": 300,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 300,
+      "peak_pending_sampled": 198,
+      "peak_database_connections": 31,
+      "peak_idle_in_transaction": 4,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_two_1",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 2,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096924.4671679,
+      "ended_at": 1797096932.6634283,
+      "submission_seconds": 4.1917610809905455,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 47.71264300033495,
+      "ingestion_latency_ms": {
+        "p50": 301.679,
+        "p95": 493.545,
+        "p99": 540.79
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 3253.253,
+        "p95": 4475.808,
+        "p99": 4545.589
+      },
+      "completion_window_seconds": 8.196262777026277,
+      "completion_per_second": 24.401365041710253,
+      "drain_after_submission_seconds": 3.927708387374878,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 103,
+      "peak_database_connections": 30,
+      "peak_idle_in_transaction": 5,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_two_2",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 2,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096933.0894046,
+      "ended_at": 1797096941.7725961,
+      "submission_seconds": 4.080019577988423,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 49.019372622375066,
+      "ingestion_latency_ms": {
+        "p50": 297.941,
+        "p95": 525.125,
+        "p99": 589.527
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 3211.637,
+        "p95": 4489.313,
+        "p99": 4754.365
+      },
+      "completion_window_seconds": 8.683192369004246,
+      "completion_per_second": 23.033003473921102,
+      "drain_after_submission_seconds": 4.408509016036987,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 103,
+      "peak_database_connections": 31,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "slow_two_3",
+      "count": 200,
+      "client_concurrency": 16,
+      "delivery_instances": 2,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096942.1462786,
+      "ended_at": 1797096951.1347728,
+      "submission_seconds": 4.785562117991503,
+      "accepted": 200,
+      "http_statuses": {
+        "202": 200
+      },
+      "ingestion_per_second": 41.79237361648538,
+      "ingestion_latency_ms": {
+        "p50": 330.193,
+        "p95": 734.939,
+        "p99": 835.103
+      },
+      "expected_deliveries": 200,
+      "statuses": {
+        "SUCCEEDED": 200
+      },
+      "observed_terminal": 200,
+      "completion_observed_latency_ms": {
+        "p50": 2747.13,
+        "p95": 4141.536,
+        "p99": 4285.053
+      },
+      "completion_window_seconds": 8.988495465018786,
+      "completion_per_second": 22.250664839110755,
+      "drain_after_submission_seconds": 4.181304454803467,
+      "receiver_requests": 200,
+      "unique_receiver_deliveries": 200,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 200,
+      "peak_pending_sampled": 96,
+      "peak_database_connections": 31,
+      "peak_idle_in_transaction": 2,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "warmup_burst",
+      "count": 20,
+      "client_concurrency": 4,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096958.0461125,
+      "ended_at": 1797096960.2236364,
+      "submission_seconds": 0.3762797740055248,
+      "accepted": 20,
+      "http_statuses": {
+        "202": 20
+      },
+      "ingestion_per_second": 53.151940076657816,
+      "ingestion_latency_ms": {
+        "p50": 73.384,
+        "p95": 100.458,
+        "p99": 103.579
+      },
+      "expected_deliveries": 20,
+      "statuses": {
+        "SUCCEEDED": 20
+      },
+      "observed_terminal": 20,
+      "completion_observed_latency_ms": {
+        "p50": 1124.064,
+        "p95": 1881.232,
+        "p99": 1883.284
+      },
+      "completion_window_seconds": 2.1775239660055377,
+      "completion_per_second": 9.184743916590785,
+      "drain_after_submission_seconds": 1.7500567436218262,
+      "receiver_requests": 20,
+      "unique_receiver_deliveries": 20,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 20,
+      "peak_pending_sampled": 20,
+      "peak_database_connections": 20,
+      "peak_idle_in_transaction": 0,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "burst",
+      "count": 300,
+      "client_concurrency": 32,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 250,
+      "fanout": 1,
+      "started_at": 1797096960.6417232,
+      "ended_at": 1797096982.2415671,
+      "submission_seconds": 4.388365454040468,
+      "accepted": 300,
+      "http_statuses": {
+        "202": 300
+      },
+      "ingestion_per_second": 68.36258355005124,
+      "ingestion_latency_ms": {
+        "p50": 490.068,
+        "p95": 695.033,
+        "p99": 705.475
+      },
+      "expected_deliveries": 300,
+      "statuses": {
+        "SUCCEEDED": 300
+      },
+      "observed_terminal": 300,
+      "completion_observed_latency_ms": {
+        "p50": 9116.811,
+        "p95": 16890.857,
+        "p99": 17532.628
+      },
+      "completion_window_seconds": 21.599844489013776,
+      "completion_per_second": 13.888988883812916,
+      "drain_after_submission_seconds": 17.098986864089966,
+      "receiver_requests": 300,
+      "unique_receiver_deliveries": 300,
+      "duplicate_receiver_requests": 0,
+      "persisted_attempts": 300,
+      "peak_pending_sampled": 242,
+      "peak_database_connections": 21,
+      "peak_idle_in_transaction": 3,
+      "peak_old_transactions": 0,
+      "crash": {}
+    },
+    {
+      "name": "crash",
+      "count": 12,
+      "client_concurrency": 4,
+      "delivery_instances": 1,
+      "receiver_delay_ms": 3000,
+      "fanout": 1,
+      "started_at": 1797096982.6608822,
+      "ended_at": 1797097106.8072302,
+      "submission_seconds": 0.1606487850076519,
+      "accepted": 12,
+      "http_statuses": {
+        "202": 12
+      },
+      "ingestion_per_second": 74.69711021735039,
+      "ingestion_latency_ms": {
+        "p50": 44.207,
+        "p95": 79.214,
+        "p99": 79.214
+      },
+      "expected_deliveries": 12,
+      "statuses": {
+        "SUCCEEDED": 12
+      },
+      "observed_terminal": 12,
+      "completion_observed_latency_ms": {
+        "p50": 40511.552,
+        "p95": 123972.16,
+        "p99": 123972.16
+      },
+      "completion_window_seconds": 124.14635065401671,
+      "completion_per_second": 0.09666011072240684,
+      "drain_after_submission_seconds": 123.81175899505615,
+      "receiver_requests": 16,
+      "unique_receiver_deliveries": 12,
+      "duplicate_receiver_requests": 4,
+      "persisted_attempts": 12,
+      "peak_pending_sampled": 12,
+      "peak_database_connections": 21,
+      "peak_idle_in_transaction": 0,
+      "peak_old_transactions": 0,
+      "crash": {
+        "killed_at": 1797096982.8492584,
+        "receiver_accepts_at_kill": 4,
+        "persisted_attempts_after_kill": 0,
+        "restart_requested_at": 1797096992.4939148,
+        "recovery_seconds_after_kill": 123.78403186798096
+      }
+    }
+  ],
+  "aggregates": {
+    "ingestion": {
+      "accepted": 1800,
+      "ingestion_rps_median": 58.59875735547889,
+      "completion_rps_median": null,
+      "ingestion_latency_ms": {
+        "p50": 281.87,
+        "p95": 499.37,
+        "p99": 694.54
+      },
+      "completion_latency_ms": null
+    },
+    "fast": {
+      "accepted": 600,
+      "ingestion_rps_median": 44.42917192644726,
+      "completion_rps_median": 27.382614180235443,
+      "ingestion_latency_ms": {
+        "p50": 313.88,
+        "p95": 503.78,
+        "p99": 590.39
+      },
+      "completion_latency_ms": {
+        "p50": 2886.7,
+        "p95": 5181.61,
+        "p99": 5455.19
+      }
+    },
+    "slow_one": {
+      "accepted": 600,
+      "ingestion_rps_median": 48.225835821690204,
+      "completion_rps_median": 13.729175588253456,
+      "ingestion_latency_ms": {
+        "p50": 303.62,
+        "p95": 493.47,
+        "p99": 697.62
+      },
+      "completion_latency_ms": {
+        "p50": 5979.91,
+        "p95": 10452.47,
+        "p99": 10899.58
+      }
+    },
+    "slow_two": {
+      "accepted": 600,
+      "ingestion_rps_median": 47.71264300033495,
+      "completion_rps_median": 23.033003473921102,
+      "ingestion_latency_ms": {
+        "p50": 309.71,
+        "p95": 580.67,
+        "p99": 817.6
+      },
+      "completion_latency_ms": {
+        "p50": 3027.4,
+        "p95": 4393.89,
+        "p99": 4625.69
+      }
+    },
+    "burst": {
+      "accepted": 300,
+      "ingestion_rps_median": 68.36258355005124,
+      "completion_rps_median": 13.888988883812916,
+      "ingestion_latency_ms": {
+        "p50": 490.07,
+        "p95": 695.03,
+        "p99": 705.48
+      },
+      "completion_latency_ms": {
+        "p50": 9116.81,
+        "p95": 16890.86,
+        "p99": 17532.63
+      }
+    },
+    "crash": {
+      "accepted": 12,
+      "ingestion_rps_median": 74.69711021735039,
+      "completion_rps_median": 0.09666011072240684,
+      "ingestion_latency_ms": {
+        "p50": 44.21,
+        "p95": 79.21,
+        "p99": 79.21
+      },
+      "completion_latency_ms": {
+        "p50": 40511.55,
+        "p95": 123972.16,
+        "p99": 123972.16
+      }
+    }
+  },
+  "resources": {
+    "ingestion": {
+      "docker": {
+        "core-1": {
+          "samples": 7,
+          "cpu_mean_percent": 90.54,
+          "cpu_max_percent": 105.74,
+          "memory_max_mib": 480.1
+        },
+        "delivery-1": {
+          "samples": 7,
+          "cpu_mean_percent": 12.16,
+          "cpu_max_percent": 60.04,
+          "memory_max_mib": 300.4
+        },
+        "nginx-1": {
+          "samples": 7,
+          "cpu_mean_percent": 23.56,
+          "cpu_max_percent": 26.35,
+          "memory_max_mib": 7.1
+        },
+        "postgres-1": {
+          "samples": 7,
+          "cpu_mean_percent": 58.86,
+          "cpu_max_percent": 73.04,
+          "memory_max_mib": 113.9
+        },
+        "rabbitmq-1": {
+          "samples": 7,
+          "cpu_mean_percent": 16.36,
+          "cpu_max_percent": 100.47,
+          "memory_max_mib": 192.9
+        },
+        "redis-1": {
+          "samples": 7,
+          "cpu_mean_percent": 2.32,
+          "cpu_max_percent": 2.53,
+          "memory_max_mib": 4.9
+        },
+        "ui-1": {
+          "samples": 7,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 2.7
+        }
+      },
+      "db_connections_max": 20,
+      "active_connections_max": 10,
+      "idle_in_transaction_max": 5,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 0,
+      "core_outbox_max": 0,
+      "delivery_outbox_max": 0,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 72,
+          "unacknowledged": 4
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 1
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    },
+    "fast": {
+      "docker": {
+        "core-1": {
+          "samples": 5,
+          "cpu_mean_percent": 57.8,
+          "cpu_max_percent": 77.58,
+          "memory_max_mib": 480.9
+        },
+        "delivery-1": {
+          "samples": 5,
+          "cpu_mean_percent": 67.29,
+          "cpu_max_percent": 98.6,
+          "memory_max_mib": 301.8
+        },
+        "nginx-1": {
+          "samples": 5,
+          "cpu_mean_percent": 10.83,
+          "cpu_max_percent": 27.13,
+          "memory_max_mib": 7.1
+        },
+        "postgres-1": {
+          "samples": 5,
+          "cpu_mean_percent": 70.29,
+          "cpu_max_percent": 103.28,
+          "memory_max_mib": 117.9
+        },
+        "rabbitmq-1": {
+          "samples": 5,
+          "cpu_mean_percent": 33.86,
+          "cpu_max_percent": 101.89,
+          "memory_max_mib": 195.1
+        },
+        "redis-1": {
+          "samples": 5,
+          "cpu_mean_percent": 4.09,
+          "cpu_max_percent": 5.69,
+          "memory_max_mib": 5.1
+        },
+        "ui-1": {
+          "samples": 5,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 2.7
+        }
+      },
+      "db_connections_max": 20,
+      "active_connections_max": 11,
+      "idle_in_transaction_max": 3,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 121,
+      "core_outbox_max": 118,
+      "delivery_outbox_max": 25,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 5,
+          "unacknowledged": 4
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    },
+    "slow_one": {
+      "docker": {
+        "core-1": {
+          "samples": 9,
+          "cpu_mean_percent": 26.54,
+          "cpu_max_percent": 98.54,
+          "memory_max_mib": 480.2
+        },
+        "delivery-1": {
+          "samples": 9,
+          "cpu_mean_percent": 36.52,
+          "cpu_max_percent": 87.38,
+          "memory_max_mib": 308.9
+        },
+        "nginx-1": {
+          "samples": 9,
+          "cpu_mean_percent": 4.45,
+          "cpu_max_percent": 26.68,
+          "memory_max_mib": 5.7
+        },
+        "postgres-1": {
+          "samples": 9,
+          "cpu_mean_percent": 44.22,
+          "cpu_max_percent": 77.94,
+          "memory_max_mib": 118.5
+        },
+        "rabbitmq-1": {
+          "samples": 9,
+          "cpu_mean_percent": 24.95,
+          "cpu_max_percent": 100.24,
+          "memory_max_mib": 194.5
+        },
+        "redis-1": {
+          "samples": 9,
+          "cpu_mean_percent": 2.66,
+          "cpu_max_percent": 4.67,
+          "memory_max_mib": 5.1
+        },
+        "ui-1": {
+          "samples": 9,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 2.7
+        }
+      },
+      "db_connections_max": 21,
+      "active_connections_max": 10,
+      "idle_in_transaction_max": 3,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 157,
+      "core_outbox_max": 120,
+      "delivery_outbox_max": 4,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 100,
+          "unacknowledged": 4
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    },
+    "slow_two": {
+      "docker": {
+        "core-1": {
+          "samples": 5,
+          "cpu_mean_percent": 40.25,
+          "cpu_max_percent": 104.21,
+          "memory_max_mib": 482.3
+        },
+        "delivery-1": {
+          "samples": 5,
+          "cpu_mean_percent": 22.01,
+          "cpu_max_percent": 35.92,
+          "memory_max_mib": 306.5
+        },
+        "delivery-2": {
+          "samples": 5,
+          "cpu_mean_percent": 49.69,
+          "cpu_max_percent": 74.09,
+          "memory_max_mib": 284.5
+        },
+        "nginx-1": {
+          "samples": 5,
+          "cpu_mean_percent": 9.85,
+          "cpu_max_percent": 24.67,
+          "memory_max_mib": 6.5
+        },
+        "postgres-1": {
+          "samples": 5,
+          "cpu_mean_percent": 74.76,
+          "cpu_max_percent": 102.63,
+          "memory_max_mib": 152.2
+        },
+        "rabbitmq-1": {
+          "samples": 5,
+          "cpu_mean_percent": 29.72,
+          "cpu_max_percent": 106.62,
+          "memory_max_mib": 197.3
+        },
+        "redis-1": {
+          "samples": 5,
+          "cpu_mean_percent": 6.9,
+          "cpu_max_percent": 9.65,
+          "memory_max_mib": 5.4
+        },
+        "ui-1": {
+          "samples": 5,
+          "cpu_mean_percent": 0.98,
+          "cpu_max_percent": 4.89,
+          "memory_max_mib": 2.7
+        }
+      },
+      "db_connections_max": 31,
+      "active_connections_max": 13,
+      "idle_in_transaction_max": 5,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 103,
+      "core_outbox_max": 75,
+      "delivery_outbox_max": 7,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 85,
+          "unacknowledged": 8
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 1
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    },
+    "burst": {
+      "docker": {
+        "core-1": {
+          "samples": 4,
+          "cpu_mean_percent": 18.18,
+          "cpu_max_percent": 55.5,
+          "memory_max_mib": 482.3
+        },
+        "delivery-1": {
+          "samples": 4,
+          "cpu_mean_percent": 24.31,
+          "cpu_max_percent": 35.54,
+          "memory_max_mib": 307.6
+        },
+        "nginx-1": {
+          "samples": 4,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 3.7
+        },
+        "postgres-1": {
+          "samples": 4,
+          "cpu_mean_percent": 42.75,
+          "cpu_max_percent": 61.7,
+          "memory_max_mib": 130.1
+        },
+        "rabbitmq-1": {
+          "samples": 4,
+          "cpu_mean_percent": 32.61,
+          "cpu_max_percent": 84.28,
+          "memory_max_mib": 167.4
+        },
+        "redis-1": {
+          "samples": 4,
+          "cpu_mean_percent": 4.58,
+          "cpu_max_percent": 6.57,
+          "memory_max_mib": 5.1
+        },
+        "ui-1": {
+          "samples": 4,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 2.7
+        }
+      },
+      "db_connections_max": 21,
+      "active_connections_max": 11,
+      "idle_in_transaction_max": 3,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 242,
+      "core_outbox_max": 115,
+      "delivery_outbox_max": 4,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 194,
+          "unacknowledged": 4
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 2
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    },
+    "crash": {
+      "docker": {
+        "core-1": {
+          "samples": 25,
+          "cpu_mean_percent": 1.23,
+          "cpu_max_percent": 8.46,
+          "memory_max_mib": 483.7
+        },
+        "delivery-1": {
+          "samples": 25,
+          "cpu_mean_percent": 31.46,
+          "cpu_max_percent": 108.23,
+          "memory_max_mib": 289.8
+        },
+        "nginx-1": {
+          "samples": 25,
+          "cpu_mean_percent": 0.0,
+          "cpu_max_percent": 0.0,
+          "memory_max_mib": 3.7
+        },
+        "postgres-1": {
+          "samples": 25,
+          "cpu_mean_percent": 25.37,
+          "cpu_max_percent": 39.36,
+          "memory_max_mib": 126.7
+        },
+        "rabbitmq-1": {
+          "samples": 25,
+          "cpu_mean_percent": 22.07,
+          "cpu_max_percent": 103.69,
+          "memory_max_mib": 198.8
+        },
+        "redis-1": {
+          "samples": 25,
+          "cpu_mean_percent": 1.93,
+          "cpu_max_percent": 8.27,
+          "memory_max_mib": 4.8
+        },
+        "ui-1": {
+          "samples": 25,
+          "cpu_mean_percent": 0.82,
+          "cpu_max_percent": 4.36,
+          "memory_max_mib": 3.9
+        }
+      },
+      "db_connections_max": 21,
+      "active_connections_max": 1,
+      "idle_in_transaction_max": 0,
+      "transactions_older_than_one_second_max": 0,
+      "pending_max": 12,
+      "core_outbox_max": 0,
+      "delivery_outbox_max": 0,
+      "queues_max": {
+        "barb-relay.delivery.cancel": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.main": {
+          "ready": 47,
+          "unacknowledged": 4
+        },
+        "barb-relay.delivery.processing.retry": {
+          "ready": 4,
+          "unacknowledged": 0
+        },
+        "barb-relay.delivery.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.dlq": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.main": {
+          "ready": 0,
+          "unacknowledged": 0
+        },
+        "barb-relay.status.retry": {
+          "ready": 0,
+          "unacknowledged": 0
+        }
+      }
+    }
+  },
+  "monitor_errors": [
+    {
+      "phase": "scale-transition",
+      "monitor": "stats",
+      "error": "CalledProcessError"
+    }
+  ],
+  "harness_sha256": "fe5a1052f9b1c13d816c634a7eddb25375b402b231ca6dfdd1f599165cac341a",
+  "receiver_sha256": "2ff66e692d767cfdfb2d2c41f09b2cd98c33a3d8e7450014fd09a0ff131c3a9d"
+}

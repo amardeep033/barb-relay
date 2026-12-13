@@ -1,0 +1,30 @@
+sequenceDiagram
+    participant Client
+    participant Core
+    participant CoreDB as Core database
+    participant MQ as RabbitMQ
+    participant Delivery
+    participant DeliveryDB as Delivery database
+    participant Webhook as Destination
+    Client->>Core: Submit event and idempotency key
+    Core->>CoreDB: Commit event, deliveries and dispatch outbox
+    Core-->>Client: Accepted receipt
+    loop Each destination
+        Core->>CoreDB: Claim one dispatch row and restore context
+        Core->>MQ: Publish command
+        MQ-->>Core: Confirm publication
+        Core->>CoreDB: Mark row published
+        MQ->>Delivery: Deliver command
+        Delivery->>DeliveryDB: Commit token/lease claim and check committed state
+        Note over Delivery,DeliveryDB: No database transaction during external I/O
+        Delivery->>Webhook: Signed webhook request
+        Webhook-->>Delivery: HTTP outcome
+        Delivery->>DeliveryDB: Verify token/expiry; commit result, inbox, outbox and claim release
+        Delivery-->>MQ: Acknowledge command
+        Delivery->>MQ: Publish final completion
+        MQ-->>Delivery: Confirm publication
+        Delivery->>DeliveryDB: Mark completion row published
+        MQ->>Core: Deliver completion
+        Core->>CoreDB: Commit attempt and status projections
+        Core-->>MQ: Acknowledge completion
+    end

@@ -1,0 +1,56 @@
+# Apply after compose.yml. Limits are an initial VPS allocation, not measured capacity.
+x-runtime: &runtime
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    <<: *runtime
+    mem_limit: 512m
+    cpus: "1.0"
+  rabbitmq:
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: +S 2:2
+    <<: *runtime
+    mem_limit: 512m
+    cpus: "1.0"
+  redis:
+    <<: *runtime
+    mem_limit: 128m
+    cpus: "0.5"
+  core:
+    <<: *runtime
+    mem_limit: 768m
+    cpus: "1.0"
+  delivery:
+    <<: *runtime
+    mem_limit: 768m
+    cpus: "1.0"
+  ui:
+    <<: *runtime
+    mem_limit: 64m
+    cpus: "0.25"
+  nginx:
+    <<: *runtime
+    mem_limit: 64m
+    cpus: "0.25"
+  collector:
+    <<: *runtime
+    mem_limit: 256m
+    cpus: "0.5"
+  loki:
+    <<: *runtime
+    mem_limit: 384m
+    cpus: "0.5"
+  tempo:
+    <<: *runtime
+    mem_limit: 384m
+    cpus: "0.5"
+  prometheus:
+    <<: *runtime
+    mem_limit: 256m
+    cpus: "0.5"
+  grafana:
+    <<: *runtime
+    mem_limit: 256m
+    cpus: "0.5"

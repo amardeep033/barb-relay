@@ -1,0 +1,23 @@
+flowchart LR
+    UI[Dashboard] --> Core[Core]
+    Producer[Event producer] --> Core
+    Core --> CoreDB[(Core PostgreSQL schema)]
+    Core -->|Dispatch outbox| Broker[RabbitMQ]
+    Broker --> Delivery[Delivery]
+    Delivery --> DeliveryDB[(Delivery PostgreSQL schema)]
+    Delivery -->|Signed HTTP| Destinations[Webhook destinations]
+    Delivery -->|Completion outbox| Broker
+    Broker -->|Final completion| Core
+    Core -. gRPC reconciliation .-> Delivery
+    Core --> Redis[(Redis)]
+    Delivery --> Redis
+    Core -->|OTLP, configurable| Collector[OpenTelemetry Collector]
+    Delivery -->|OTLP, configurable| Collector
+    Core -->|Host scripts only| Files[Rotating local JSON files]
+    Delivery -->|Host scripts only| Files
+    Collector --> Loki[Loki logs]
+    Collector --> Tempo[Tempo traces]
+    Prometheus[Prometheus metrics] -->|Scrape| Collector
+    Grafana[Grafana] --> Loki
+    Grafana --> Tempo
+    Grafana --> Prometheus

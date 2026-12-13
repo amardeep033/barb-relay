@@ -1,0 +1,98 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+# Never interrupt a deployment while containers or schema initialization are changing.
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    with:
+      upload_images: true
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download scanned and smoke-tested images
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-application-images
+          path: ${{ runner.temp }}/verified-images
+      - name: Verify image archive and load it
+        working-directory: ${{ runner.temp }}/verified-images
+        run: |
+          sha256sum -c barb-relay-images.sha256
+          docker load --input barb-relay-images.tar.gz
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the verified images without rebuilding
+        shell: bash
+        run: |
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}/"
+          release_tag="sha-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for component in core delivery ui; do
+            reference="${image_prefix}barb-relay-${component}:${release_tag}"
+            docker tag "barb-relay-${component}:ci" "$reference"
+            docker push "$reference"
+          done
+
+  deploy:
+    needs: [verify, publish]
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Configure verified SSH access
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Pull and deploy the verified revision
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          REVISION: ${{ github.sha }}
+          RELEASE_TAG: sha-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        shell: bash
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RELEASE_TAG" =~ ^sha-[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.:-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}/"
+          [[ "$image_prefix" =~ ^ghcr\.io/[a-z0-9][a-z0-9._/-]*/$ ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$REVISION" "$image_prefix" "$RELEASE_TAG" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/barb-relay
+          git diff --quiet
+          git diff --cached --quiet
+          git fetch origin main
+          # A queued or re-run older workflow must not replace a newer main revision.
+          if [[ "$(git rev-parse origin/main)" != "$1" ]]; then
+            echo "Revision was superseded on main; refusing a stale deployment." >&2
+            exit 1
+          fi
+          git checkout --detach "$1"
+          IMAGE_TAG="$3" IMAGE_REPOSITORY_PREFIX="$2" bash scripts/deploy.sh deploy --pull
+          REMOTE

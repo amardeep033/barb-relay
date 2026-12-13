@@ -1,0 +1,41 @@
+syntax = "proto3";
+package barbrelay.completions.v1;
+option java_package = "com.barbrelay.completions.v1";
+option java_multiple_files = true;
+
+service CompletionFeed {
+  rpc ListCompletions(CompletionRequest) returns (CompletionPage);
+}
+message CompletionRequest {
+  string after = 1;
+  string after_id = 2;
+  int32 size = 3;
+}
+message CompletionPage { repeated Completion items = 1; }
+message Completion {
+  int32 schema_version = 1;
+  string message_id = 2;
+  string delivery_id = 3;
+  string event_id = 4;
+  string application_id = 5;
+  string endpoint_id = 6;
+  string status = 7;
+  int32 attempt_count = 8;
+  int64 sequence = 9;
+  optional int32 http_status = 10;
+  optional string error = 11;
+  optional string next_attempt_at = 12;
+  string updated_at = 13;
+  repeated Attempt attempts = 14;
+  optional int32 max_attempts = 15;
+}
+message Attempt {
+  int32 attempt_number = 1;
+  optional int32 http_status = 2;
+  optional string error = 3;
+  string started_at = 4;
+  string completed_at = 5;
+  optional string response_body = 6;
+  optional string content_type = 7;
+  bool response_truncated = 8;
+}

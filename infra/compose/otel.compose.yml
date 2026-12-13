@@ -1,0 +1,71 @@
+# Standalone host applications can send OTLP to the loopback-published Collector.
+x-container-logging: &container-logging
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+
+services:
+  collector:
+    logging: *container-logging
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: [--config=/etc/otelcol/config.yml]
+    volumes:
+      - ../observability/collector.yml:/etc/otelcol/config.yml:ro
+    ports:
+      - "127.0.0.1:4318:4318"
+    depends_on: [loki, tempo]
+  loki:
+    logging: *container-logging
+    image: grafana/loki:3.7.11
+    command: [-config.file=/etc/loki/config.yml]
+    volumes:
+      - ../observability/loki.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+  tempo:
+    logging: *container-logging
+    # The maintained monolithic 2.x line avoids a Kafka dependency on a single VPS.
+    image: grafana/tempo:2.10.11
+    command: [-config.file=/etc/tempo/config.yml]
+    volumes:
+      - ../observability/tempo.yml:/etc/tempo/config.yml:ro
+      - tempo_data:/var/tempo
+  prometheus:
+    logging: *container-logging
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on: [collector]
+  grafana:
+    logging: *container-logging
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    secrets: [grafana_admin_password]
+    volumes:
+      - ../observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [loki, tempo, prometheus]
+volumes:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  grafana_data:
+secrets:
+  grafana_admin_password:
+    file: ${GRAFANA_ADMIN_PASSWORD_FILE:-../secrets/grafana-admin.key}

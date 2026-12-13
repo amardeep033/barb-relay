@@ -1,0 +1,52 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.0.10</version><relativePath/></parent>
+  <groupId>com.barbrelay</groupId><artifactId>barb-relay</artifactId><version>0.0.1-SNAPSHOT</version><packaging>pom</packaging>
+  <modules><module>barb-relay-contracts</module><module>barb-relay-core</module><module>barb-relay-delivery</module></modules>
+  <properties><java.version>21</java.version><grpc.version>1.86.0</grpc.version><protobuf.version>3.25.9</protobuf.version><argLine></argLine><test.excluded.groups>integration</test.excluded.groups>
+    <!-- Compatible dependency updates beyond the Boot BOM address publication-scan findings. -->
+    <jackson-2-bom.version>2.21.9</jackson-2-bom.version>
+    <rabbit-amqp-client.version>5.37.1</rabbit-amqp-client.version>
+    <httpclient5.version>5.6.3</httpclient5.version>
+    <postgresql.version>42.7.15</postgresql.version>
+    <httpcore5.version>5.4.3</httpcore5.version>
+    <guava.version>33.8.0-jre</guava.version>
+  </properties>
+  <dependencyManagement><dependencies>
+    <dependency><groupId>com.google.protobuf</groupId><artifactId>protobuf-java</artifactId><version>${protobuf.version}</version></dependency>
+    <dependency><groupId>com.google.protobuf</groupId><artifactId>protobuf-java-util</artifactId><version>${protobuf.version}</version></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>${guava.version}</version></dependency>
+    <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-bom</artifactId><version>1.67.0</version><type>pom</type><scope>import</scope></dependency>
+  </dependencies></dependencyManagement>
+  <build><plugins>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId>
+      <configuration><showWarnings>true</showWarnings><failOnWarning>true</failOnWarning><compilerArgs><arg>-Xlint:deprecation,unchecked</arg></compilerArgs></configuration>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId>
+      <executions>
+        <execution>
+          <id>test-agent-path</id>
+          <!-- Surefire needs this path; IDE compilation does not run Maven's test JVM. -->
+          <?m2e ignore?>
+          <phase>initialize</phase>
+          <goals><goal>properties</goal></goals>
+        </execution>
+      </executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+      <configuration>
+        <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+        <excludedGroups>${test.excluded.groups}</excludedGroups>
+      </configuration>
+    </plugin>
+  </plugins></build>
+  <profiles><profile><id>integration-tests</id>
+    <properties><test.excluded.groups>none</test.excluded.groups></properties>
+    <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+      <configuration><groups>integration</groups><environmentVariables>
+        <RELAY_DB_TEST>true</RELAY_DB_TEST><RELAY_REDIS_TEST>true</RELAY_REDIS_TEST>
+        <RELAY_GRPC_TEST>true</RELAY_GRPC_TEST><RELAY_RABBIT_TEST>true</RELAY_RABBIT_TEST>
+      </environmentVariables></configuration>
+    </plugin></plugins></build>
+  </profile></profiles>
+</project>

@@ -1,0 +1,136 @@
+name: CI
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      upload_images:
+        description: Export scanned and smoke-tested images for the publishing workflow
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      claim-postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: claims
+          POSTGRES_USER: claims
+          POSTGRES_PASSWORD: ci-claims-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U claims -d claims"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: barb-relay-ui/.nvmrc
+          cache: npm
+          cache-dependency-path: barb-relay-ui/package-lock.json
+      - name: Install pinned security scanners
+        run: python3 scripts/security_scan.py install
+      - name: Scan source and Git history for credentials
+        run: python3 scripts/security_scan.py secrets
+      - name: Verify Java modules
+        run: mvn -B verify
+      - name: Verify database timeouts and recovery against PostgreSQL
+        env:
+          RELAY_DB_TEST: "true"
+          RELAY_GRPC_TEST: "true"
+          RELAY_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.claim-postgres.ports['5432'] }}/claims
+          RELAY_DB_USER: claims
+          RELAY_DB_PASSWORD: ci-claims-only
+        run: >-
+          mvn -B -pl barb-relay-core,barb-relay-delivery -am test
+          -Dtest=DeliveryClaimDatabaseTest,DatabaseTimeoutDatabaseTest,ReconciliationDatabaseTest,CompletionPageDatabaseTest,EndpointPageDatabaseTest,CompletionGrpcTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest.excluded.groups=none
+      - name: Test and build UI
+        working-directory: barb-relay-ui
+        run: npm ci && npm test && npm run build
+      - name: Validate shell scripts and deployment configuration
+        env:
+          DOMAIN_NAME: ci.example.com
+          POSTGRES_PASSWORD: validation-only
+          RABBITMQ_USERNAME: validation
+          RABBITMQ_PASSWORD: validation-only
+          REDIS_PASSWORD: validation-only
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 scripts/tests/test_deploy.py
+          python3 scripts/tests/test_security_scan.py
+          python3 scripts/tests/test_install_tls.py
+          docker compose -f infra/compose.yml -f infra/compose.prod.yml config --quiet
+          docker compose --env-file infra/local.env.example -f infra/compose.yml config --quiet
+      - name: Validate telemetry pipelines
+        run: |
+          docker run --rm -v "$PWD/infra/observability/collector.yml:/etc/otelcol/config.yml:ro" otel/opentelemetry-collector-contrib:0.167.0 validate --config=/etc/otelcol/config.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.2.1 check config /etc/prometheus/prometheus.yml
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build application images
+        env:
+          DOMAIN_NAME: ci.example.com
+          POSTGRES_PASSWORD: build-only
+          RABBITMQ_USERNAME: build-only
+          RABBITMQ_PASSWORD: build-only
+          REDIS_PASSWORD: build-only
+          IMAGE_TAG: ci
+          BUILD_REVISION: ${{ github.sha }}
+          BUILD_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          IMAGE_REPOSITORY_PREFIX: ""
+        run: docker compose -f infra/compose.yml build core delivery ui
+      - name: Release build-only cache on the disposable hosted runner
+        run: docker builder prune --all --force
+      - name: Start stack and verify HTTPS UI and delivery flow
+        run: |
+          python3 scripts/container_smoke.py --tag ci --status-updates
+          python3 scripts/container_smoke.py --tag ci --operations
+          python3 scripts/container_smoke.py --tag ci --observability
+      - name: Scan resolved dependencies and exact application images
+        shell: bash
+        run: |
+          result=0
+          python3 scripts/security_scan.py dependencies || result=1
+          python3 scripts/security_scan.py images --tag ci || result=1
+          exit "$result"
+      - name: Retain scan reports and smoke-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports
+          path: |
+            .local/security/reports/*.json
+            .local/security/reports/*smoke.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Export verified images
+        if: success() && inputs.upload_images
+        run: |
+          docker save barb-relay-core:ci barb-relay-delivery:ci barb-relay-ui:ci | gzip -n > "$RUNNER_TEMP/barb-relay-images.tar.gz"
+          cd "$RUNNER_TEMP"
+          sha256sum barb-relay-images.tar.gz > barb-relay-images.sha256
+      - name: Retain verified images for publication
+        if: success() && inputs.upload_images
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-application-images
+          path: |
+            ${{ runner.temp }}/barb-relay-images.tar.gz
+            ${{ runner.temp }}/barb-relay-images.sha256
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
