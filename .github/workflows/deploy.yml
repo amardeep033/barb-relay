@@ -51,6 +51,7 @@ jobs:
           done
 
   deploy:
+    if: ${{ vars.ENABLE_PRODUCTION_DEPLOY == 'true' }}
     needs: [verify, publish]
     environment: production
     runs-on: ubuntu-latest
