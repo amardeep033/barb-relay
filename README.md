@@ -14,6 +14,16 @@ BarbRelay separates event management from delivery execution. A dashboard provid
 - **Operational visibility:** distributed traces across both services and outboxes, correlated logs, and application metrics.
 - **Recovery:** delivery replay and periodic reconciliation of completed deliveries.
 
+## 🌱 Project Origins
+
+> **Started small, evolved into a distributed system.**
+>
+> BarbRelay began as a webhook delivery experiment in my [Java Playground](https://github.com/amardeep033/Java-Playground/tree/main/4_project) repository.
+>
+> As the project grew into a multi-tenant delivery platform, I moved it into this dedicated repository for independent development, testing, documentation, and deployment.
+>
+> 📜 **[Explore the original project and its development history](https://github.com/amardeep033/Java-Playground/commits/main/4_project)**
+
 ## Architecture
 
 ```mermaid
